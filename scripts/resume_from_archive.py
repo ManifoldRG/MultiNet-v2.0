@@ -243,6 +243,14 @@ def build_live_agent(model_cfg: dict, *, timeout: float | None = None,
         cfg["spend_cap_usd"] = float(spend_cap_usd)
         allowed = set(OpenAIConfig.__dataclass_fields__)
         return OpenAIAgent(config=OpenAIConfig(**{k: v for k, v in cfg.items() if k in allowed}))
+    if provider == "claude":
+        from interface.agents.claude import ClaudeAnthropicAgent, ClaudeAnthropicConfig
+
+        if spend_cap_usd is None:
+            raise SystemExit("--spend-cap-usd is required to resume a Claude episode (per-process ledger)")
+        cfg["spend_cap_usd"] = float(spend_cap_usd)
+        allowed = set(ClaudeAnthropicConfig.__dataclass_fields__)
+        return ClaudeAnthropicAgent(config=ClaudeAnthropicConfig(**{k: v for k, v in cfg.items() if k in allowed}))
     if provider == "kimi":
         from interface.agents.kimi_k26 import KimiK26Agent, KimiK26Config
 
