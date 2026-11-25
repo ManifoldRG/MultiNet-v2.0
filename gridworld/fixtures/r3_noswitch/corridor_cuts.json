@@ -1,0 +1,416 @@
+{
+  "irreversible_exclusive_key": {
+    "optimal": 180,
+    "decision_step": 80,
+    "safe_cuts": [
+      {
+        "cell": [
+          14,
+          3
+        ],
+        "optimal": 168,
+        "saving": 12,
+        "decision_step": 68,
+        "decision_saving": 12
+      },
+      {
+        "cell": [
+          8,
+          1
+        ],
+        "optimal": 172,
+        "saving": 8,
+        "decision_step": 72,
+        "decision_saving": 8
+      },
+      {
+        "cell": [
+          10,
+          3
+        ],
+        "optimal": 172,
+        "saving": 8,
+        "decision_step": 72,
+        "decision_saving": 8
+      },
+      {
+        "cell": [
+          8,
+          2
+        ],
+        "optimal": 176,
+        "saving": 4,
+        "decision_step": 76,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          10,
+          2
+        ],
+        "optimal": 176,
+        "saving": 4,
+        "decision_step": 76,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          15,
+          2
+        ],
+        "optimal": 176,
+        "saving": 4,
+        "decision_step": 76,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          16,
+          2
+        ],
+        "optimal": 176,
+        "saving": 4,
+        "decision_step": 76,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          11,
+          4
+        ],
+        "optimal": 176,
+        "saving": 4,
+        "decision_step": 76,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          12,
+          4
+        ],
+        "optimal": 176,
+        "saving": 4,
+        "decision_step": 76,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          13,
+          4
+        ],
+        "optimal": 176,
+        "saving": 4,
+        "decision_step": 76,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          19,
+          14
+        ],
+        "optimal": 148,
+        "saving": 32,
+        "decision_step": 80,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          23,
+          16
+        ],
+        "optimal": 150,
+        "saving": 30,
+        "decision_step": 80,
+        "decision_saving": 0
+      }
+    ],
+    "greedy_cuts": [
+      [
+        14,
+        3
+      ],
+      [
+        8,
+        1
+      ]
+    ],
+    "greedy_optimal": 160,
+    "greedy_decision_step": 60
+  },
+  "planning_drop": {
+    "optimal": 188,
+    "decision_step": 56,
+    "safe_cuts": [
+      {
+        "cell": [
+          8,
+          1
+        ],
+        "optimal": 180,
+        "saving": 8,
+        "decision_step": 48,
+        "decision_saving": 8
+      },
+      {
+        "cell": [
+          10,
+          3
+        ],
+        "optimal": 180,
+        "saving": 8,
+        "decision_step": 48,
+        "decision_saving": 8
+      },
+      {
+        "cell": [
+          14,
+          3
+        ],
+        "optimal": 180,
+        "saving": 8,
+        "decision_step": 48,
+        "decision_saving": 8
+      },
+      {
+        "cell": [
+          16,
+          2
+        ],
+        "optimal": 184,
+        "saving": 4,
+        "decision_step": 52,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          11,
+          4
+        ],
+        "optimal": 184,
+        "saving": 4,
+        "decision_step": 52,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          19,
+          14
+        ],
+        "optimal": 156,
+        "saving": 32,
+        "decision_step": 56,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          23,
+          16
+        ],
+        "optimal": 158,
+        "saving": 30,
+        "decision_step": 56,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          20,
+          15
+        ],
+        "optimal": 162,
+        "saving": 26,
+        "decision_step": 56,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          21,
+          12
+        ],
+        "optimal": 166,
+        "saving": 22,
+        "decision_step": 56,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          22,
+          13
+        ],
+        "optimal": 166,
+        "saving": 22,
+        "decision_step": 56,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          22,
+          14
+        ],
+        "optimal": 166,
+        "saving": 22,
+        "decision_step": 56,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          22,
+          15
+        ],
+        "optimal": 166,
+        "saving": 22,
+        "decision_step": 56,
+        "decision_saving": 0
+      }
+    ],
+    "greedy_cuts": [
+      [
+        8,
+        1
+      ],
+      [
+        14,
+        3
+      ]
+    ],
+    "greedy_optimal": 172,
+    "greedy_decision_step": 40
+  },
+  "planning_portal_chain": {
+    "optimal": 184,
+    "decision_step": 71,
+    "safe_cuts": [
+      {
+        "cell": [
+          8,
+          1
+        ],
+        "optimal": 176,
+        "saving": 8,
+        "decision_step": 63,
+        "decision_saving": 8
+      },
+      {
+        "cell": [
+          10,
+          3
+        ],
+        "optimal": 176,
+        "saving": 8,
+        "decision_step": 63,
+        "decision_saving": 8
+      },
+      {
+        "cell": [
+          8,
+          2
+        ],
+        "optimal": 180,
+        "saving": 4,
+        "decision_step": 67,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          10,
+          2
+        ],
+        "optimal": 180,
+        "saving": 4,
+        "decision_step": 67,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          16,
+          2
+        ],
+        "optimal": 180,
+        "saving": 4,
+        "decision_step": 67,
+        "decision_saving": 4
+      },
+      {
+        "cell": [
+          19,
+          14
+        ],
+        "optimal": 152,
+        "saving": 32,
+        "decision_step": 71,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          23,
+          16
+        ],
+        "optimal": 154,
+        "saving": 30,
+        "decision_step": 71,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          20,
+          15
+        ],
+        "optimal": 158,
+        "saving": 26,
+        "decision_step": 71,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          21,
+          12
+        ],
+        "optimal": 162,
+        "saving": 22,
+        "decision_step": 71,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          22,
+          13
+        ],
+        "optimal": 162,
+        "saving": 22,
+        "decision_step": 71,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          22,
+          14
+        ],
+        "optimal": 162,
+        "saving": 22,
+        "decision_step": 71,
+        "decision_saving": 0
+      },
+      {
+        "cell": [
+          22,
+          15
+        ],
+        "optimal": 162,
+        "saving": 22,
+        "decision_step": 71,
+        "decision_saving": 0
+      }
+    ],
+    "greedy_cuts": [
+      [
+        8,
+        1
+      ],
+      [
+        16,
+        2
+      ]
+    ],
+    "greedy_optimal": 172,
+    "greedy_decision_step": 59
+  }
+}

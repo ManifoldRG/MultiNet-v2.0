@@ -136,3 +136,18 @@ def test_noswitch_variants_only_drop_s0_g0():
                 assert mo[k] == mv[k], (t["task_id"], k)
         assert o["maze"] == v["maze"] and o["rules"] == v["rules"] and o["goal"] == v["goal"]
         assert o["max_steps"] == v["max_steps"]
+
+
+def test_short_variants_only_open_the_listed_walls():
+    man = REPO / "gridworld/fixtures/manifest.r3_noswitch_short.json"
+    if not man.exists():
+        pytest.skip("short variants not built (scripts/build_r3_noswitch_short.py)")
+    for t in json.loads(man.read_text())["tasks"]:
+        v = json.loads((REPO / t["source"]).read_text())
+        parent = json.loads((REPO / "gridworld/fixtures/r3_noswitch" / f"{t['variant_of']}.json").read_text())
+        cuts = v["metadata"]["corridor_cuts"]
+        assert sorted(map(tuple, parent["maze"]["walls"])) == sorted(map(tuple, v["maze"]["walls"] + cuts))
+        assert all(c in parent["maze"]["walls"] for c in cuts)
+        for k in ("mechanisms", "rules", "goal", "max_steps"):
+            assert v[k] == parent[k], (t["task_id"], k)
+        assert v["maze"]["start"] == parent["maze"]["start"] and v["maze"]["dimensions"] == parent["maze"]["dimensions"]
