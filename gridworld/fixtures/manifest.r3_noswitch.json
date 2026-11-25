@@ -1,0 +1,191 @@
+{
+  "description": "R3 M11-M14 with the opening switch s0 and gate g0 removed (probe, 2026-11-25). Built by scripts/build_r3_noswitch.py from manifest.r3.json; nothing else changed.",
+  "tasks": [
+    {
+      "task_id": "25x25_dense_kr_sg_kb_0_noswitch",
+      "level": "M11",
+      "factors": [],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_dynamic_phased_0_noswitch",
+      "level": "M12",
+      "factors": [
+        "dynamic_phased"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_dynamic_phased_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_dynamic_phased_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_irreversible_disappear_0_noswitch",
+      "level": "M12",
+      "factors": [
+        "irreversible_disappear"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_irreversible_disappear_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_irreversible_disappear_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_irreversible_exclusive_key_0_noswitch",
+      "level": "M12",
+      "factors": [
+        "irreversible_exclusive_key"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_irreversible_exclusive_key_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_irreversible_exclusive_key_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_irreversible_shut_0_noswitch",
+      "level": "M12",
+      "factors": [
+        "irreversible_shut"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_irreversible_shut_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_irreversible_shut_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_planning_drop_0_noswitch",
+      "level": "M12",
+      "factors": [
+        "planning_drop"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_planning_drop_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_planning_drop_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_planning_long_door_0_noswitch",
+      "level": "M12",
+      "factors": [
+        "planning_long_door"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_planning_long_door_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_planning_long_door_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_planning_portal_chain_0_noswitch",
+      "level": "M12",
+      "factors": [
+        "planning_portal_chain"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_planning_portal_chain_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_planning_portal_chain_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_planning_two_gates_0_noswitch",
+      "level": "M12",
+      "factors": [
+        "planning_two_gates"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_planning_two_gates_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_planning_two_gates_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_irreversible_dynamic_disappear_shut_phased_0_noswitch",
+      "level": "M13",
+      "factors": [
+        "irreversible_disappear",
+        "irreversible_shut",
+        "dynamic_phased"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_irreversible_dynamic_disappear_shut_phased_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_irreversible_dynamic_disappear_shut_phased_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_irreversible_dynamic_exclusive_phased_0_noswitch",
+      "level": "M13",
+      "factors": [
+        "irreversible_exclusive_key",
+        "dynamic_phased"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_irreversible_dynamic_exclusive_phased_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_irreversible_dynamic_exclusive_phased_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_irreversible_planning_exclusive_disappear_gates_0_noswitch",
+      "level": "M13",
+      "factors": [
+        "irreversible_exclusive_key",
+        "irreversible_disappear",
+        "planning_two_gates"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_irreversible_planning_exclusive_disappear_gates_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_irreversible_planning_exclusive_disappear_gates_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_irreversible_planning_shut_chain_long_door_0_noswitch",
+      "level": "M13",
+      "factors": [
+        "irreversible_shut",
+        "planning_portal_chain",
+        "planning_long_door"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_irreversible_planning_shut_chain_long_door_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_irreversible_planning_shut_chain_long_door_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_planning_dynamic_chain_long_door_phased_0_noswitch",
+      "level": "M13",
+      "factors": [
+        "planning_portal_chain",
+        "planning_long_door",
+        "dynamic_phased"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_planning_dynamic_chain_long_door_phased_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_planning_dynamic_chain_long_door_phased_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_planning_dynamic_drop_gates_phased_0_noswitch",
+      "level": "M13",
+      "factors": [
+        "planning_drop",
+        "planning_two_gates",
+        "dynamic_phased"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_planning_dynamic_drop_gates_phased_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_planning_dynamic_drop_gates_phased_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_mix_all_0_noswitch",
+      "level": "M14",
+      "factors": [
+        "irreversible_exclusive_key",
+        "irreversible_disappear",
+        "irreversible_shut",
+        "planning_drop",
+        "planning_two_gates",
+        "planning_portal_chain",
+        "dynamic_phased"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_mix_all_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_mix_all_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_mix_commitment_0_noswitch",
+      "level": "M14",
+      "factors": [
+        "irreversible_exclusive_key",
+        "irreversible_disappear",
+        "irreversible_shut",
+        "planning_two_gates",
+        "dynamic_phased"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_mix_commitment_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_mix_commitment_0"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_mix_recoverable_0_noswitch",
+      "level": "M14",
+      "factors": [
+        "planning_portal_chain",
+        "planning_drop",
+        "planning_two_gates",
+        "planning_long_door",
+        "dynamic_phased",
+        "irreversible_shut"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/25x25_dense_kr_sg_kb_mix_recoverable_0_noswitch.json",
+      "variant_of": "25x25_dense_kr_sg_kb_mix_recoverable_0"
+    }
+  ]
+}

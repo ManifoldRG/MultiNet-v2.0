@@ -412,6 +412,12 @@ class EpisodeStepper:
                 self._finished = True
                 return None
 
+            budget = getattr(self.config, "probe_step_budget", None)
+            if budget is not None and state.step_count >= budget:
+                self.end_reason = "probe_budget"
+                self._finished = True
+                return None
+
         self.end_reason = "max_steps"
         self._finished = True
         return None

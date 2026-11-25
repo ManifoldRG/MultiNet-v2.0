@@ -338,6 +338,56 @@ def _post_messages(
     )
 
 
+# Standard-API USD per 1M tokens: (input, cache read, output). Cache writes are
+# billed at input x1.25 (5m TTL) or x2 (1h TTL). Used only for spend_cap_usd.
+CLAUDE_PRICES: Dict[str, Tuple[float, float, float]] = {
+    "claude-opus-5-5": (4.00, 0.20, 20.00),
+    "claude-fable-5-2": (8.00, 0.20, 40.00),
+}
+
+
+def claude_usage_usd(model: str, usage: Optional[Dict[str, int]]) -> float:
+    """Standard-API cost of one normalized usage dict (input_tokens = whole prompt)."""
+    if not usage:
+        return 0.0
+    p_in, p_read, p_out = CLAUDE_PRICES[model]
+    total_in = int(usage.get("input_tokens") or 0)
+    read = int(usage.get("cache_read_input_tokens") or 0)
+    w5 = int(usage.get("cache_creation_5m_input_tokens") or 0)
+    w1 = int(usage.get("cache_creation_1h_input_tokens") or 0)
+    if w5 + w1 == 0:
+        w5 = int(usage.get("cache_creation_input_tokens") or 0)
+    uncached = max(0, total_in - read - w5 - w1)
+    return (uncached * p_in + read * p_read + w5 * p_in * 1.25 + w1 * p_in * 2.0
+            + int(usage.get("output_tokens") or 0) * p_out) / 1_000_000
+
+
+class _ClaudeSpend:
+    """Process-wide running total of Claude spend (all agents in the process)."""
+
+    def __init__(self) -> None:
+        import threading
+
+        self._lock = threading.Lock()
+        self.usd = 0.0
+
+    def add(self, usd: float) -> float:
+        with self._lock:
+            self.usd += usd
+            return self.usd
+
+    def reset(self) -> None:
+        with self._lock:
+            self.usd = 0.0
+
+
+CLAUDE_SPEND = _ClaudeSpend()
+
+
+class ClaudeSpendCapReached(RuntimeError):
+    """Raised before a request once the process-wide Claude spend cap is reached."""
+
+
 @dataclass
 class ClaudeAnthropicConfig:
     model: str = DEFAULT_CLAUDE_MODEL
@@ -354,6 +404,9 @@ class ClaudeAnthropicConfig:
     batch_poll_interval_s: float = 30.0
     batch_deadline_s: float = 7200.0
     batch_cancel_grace_s: float = 300.0
+    # Optional hard cap on this process's Claude spend (standard-API prices).
+    # Checked before every sync request; overshoot is at most one request.
+    spend_cap_usd: Optional[float] = None
 
 
 @dataclass
@@ -388,6 +441,9 @@ class ClaudeAnthropicAgent:
                 self.config.batch_cache_ttl,
                 batch_cache_ttl_s,
             )
+        if self.config.spend_cap_usd is not None and self.config.model not in CLAUDE_PRICES:
+            # Fail closed: a cap we cannot price is no cap at all.
+            raise ValueError(f"spend_cap_usd set but no price for {self.config.model!r}")
         key = (self.api_key or os.environ.get("ANTHROPIC_API_KEY") or "").strip()
         if not key:
             raise ValueError(
@@ -397,8 +453,13 @@ class ClaudeAnthropicAgent:
         self.api_key = key
 
     def generate(self, messages: List[dict]) -> Reply:
+        cap = self.config.spend_cap_usd
+        if cap is not None and CLAUDE_SPEND.usd >= cap:
+            raise ClaudeSpendCapReached(
+                f"Claude spend cap ${cap:.2f} reached (running total ${CLAUDE_SPEND.usd:.2f}); refusing request."
+            )
         system, turns = self._prepared(messages, ttl=self.config.cache_ttl)
-        return _post_messages(
+        reply = _post_messages(
             self.api_key,
             model=self.config.model,
             max_tokens=self.config.max_tokens,
@@ -410,6 +471,9 @@ class ClaudeAnthropicAgent:
             enable_thinking=self.config.enable_thinking,
             effort=self.config.effort,
         )
+        if cap is not None:
+            CLAUDE_SPEND.add(claude_usage_usd(self.config.model, getattr(reply, "usage", None)))
+        return reply
 
     def _prepared(
         self, messages: List[dict], *, ttl: str

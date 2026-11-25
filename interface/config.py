@@ -40,6 +40,10 @@ class ExperimentConfig:
     action_space: Literal["egocentric", "cardinal"] = "egocentric"
     feedback: Literal["minimal", "standard", "causal"] = "minimal"
     progress_stall_k: Optional[int] = None
+    # Probe-only hidden step budget: end the episode (end_reason "probe_budget")
+    # once this many env steps are used. Never shown to the model: the prompt's
+    # "Moves remaining" still counts down from the task's max_steps.
+    probe_step_budget: Optional[int] = None
 
     def __post_init__(self) -> None:
         hints = get_type_hints(type(self))
@@ -51,6 +55,9 @@ class ExperimentConfig:
             value = getattr(self, f.name)
             if value not in allowed:
                 raise ValueError(f"{f.name} must be one of {allowed}, got {value!r}")
+        b = self.probe_step_budget
+        if b is not None and (isinstance(b, bool) or not isinstance(b, int) or b <= 0):
+            raise ValueError(f"probe_step_budget must be None or a positive int, got {b!r}")
         k = self.progress_stall_k
         if k is not None and (isinstance(k, bool) or not isinstance(k, int) or k <= 0):
             raise ValueError(
