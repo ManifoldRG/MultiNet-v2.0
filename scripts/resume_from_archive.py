@@ -74,7 +74,7 @@ def is_infra_kill(end_reason: object) -> bool:
     )
 
 
-def build_checkpoint_payload(episode: dict) -> dict:
+def build_checkpoint_payload(episode: dict, *, allow_probe_budget: bool = False) -> dict:
     """A synthetic query-boundary checkpoint equivalent to what the as-run
     process would have saved just before the infra failure killed it, with the
     terminal status cleared so the episode continues as if the lost query were
@@ -83,7 +83,9 @@ def build_checkpoint_payload(episode: dict) -> dict:
     query_records = [r for r in transcript if r.get("kind") == "query"]
     step_records = [r for r in transcript if r.get("kind") == "step"]
     end_reason = episode.get("end_reason")
-    if not is_infra_kill(end_reason):
+    # A probe's hidden step budget is an experimenter stop, not a model outcome:
+    # it may be extended, but only when asked for explicitly (--extend-probe-budget).
+    if not (is_infra_kill(end_reason) or (allow_probe_budget and end_reason == "probe_budget")):
         raise SystemExit(
             f"archive end_reason={end_reason!r} is not an infra-kill this driver "
             f"knows how to clear (expected one of {sorted(ARCHIVED_END_REASONS_TO_CLEAR)} "
@@ -310,6 +312,9 @@ def main() -> int:
                     help="hard spend cap for THIS process; required for OpenAI agents. "
                          "Their ledger is per process and starts at $0, so pass this "
                          "resume's share of the remaining budget, not the archived cap.")
+    ap.add_argument("--extend-probe-budget", type=int, default=None,
+                    help="continue an episode that ended on its hidden probe_step_budget, with this "
+                         "new TOTAL step budget (still hidden from the model)")
     ap.add_argument("--agent", default=None,
                     help="override: scripted:<ACTION> emits that action for 2 "
                          "queries then stops (no API key / spend)")
@@ -341,7 +346,14 @@ def main() -> int:
     # Everything derives from the archive: experiment config (incl. stall K and
     # parse-retry caps) from run_inputs, the task (incl. the runtime-capped
     # max_steps) from the embedded task_spec.
-    config = ExperimentConfig.from_dict(run_inputs["experiment_config"])
+    exp_cfg = dict(run_inputs["experiment_config"])
+    if args.extend_probe_budget is not None:
+        if episode.get("end_reason") != "probe_budget":
+            raise SystemExit("--extend-probe-budget is only for episodes that ended on probe_budget")
+        if args.extend_probe_budget <= int(episode.get("steps_used") or 0):
+            raise SystemExit("--extend-probe-budget must exceed the steps already used")
+        exp_cfg["probe_step_budget"] = int(args.extend_probe_budget)
+    config = ExperimentConfig.from_dict(exp_cfg)
     task_spec = TaskSpecification.from_dict(episode["task_spec"])
     if render is None:
         backend, label = MiniGridBackend(render_mode="rgb_array"), "minigrid"
@@ -365,7 +377,7 @@ def main() -> int:
     backend.configure(task_spec)
     runner = build_runner(config, backend, task_spec)
 
-    payload = build_checkpoint_payload(episode)
+    payload = build_checkpoint_payload(episode, allow_probe_budget=args.extend_probe_budget is not None)
     with tempfile.TemporaryDirectory(prefix="resume_ckpt_") as tmp:
         ckpt_path = Path(tmp) / "checkpoint.json"
         ckpt_path.write_text(json.dumps(payload), encoding="utf-8")
