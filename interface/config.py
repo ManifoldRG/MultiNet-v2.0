@@ -82,7 +82,12 @@ class ExperimentConfig:
             )
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        # Probe-only field: left out when unset so every existing config (and its
+        # inputs/plan hashes) serialises exactly as before the field existed.
+        if d.get("probe_step_budget") is None:
+            d.pop("probe_step_budget", None)
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "ExperimentConfig":
