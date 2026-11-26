@@ -117,10 +117,12 @@ def prompts(ob: dict, render: str, frames: list[dict], image_names: list[str]) -
               "Answer in plain sentences in your reply (no FINAL_OUTPUT line).")
     content.append({"type": "text", "text": q1})
     q2 = ("Now pick from fixed options (keep your earlier answer in mind; you may change your mind).\n"
-          f"Which best describes {focus}? Options: " + "; ".join(REG["categories"]) + ".\n"
-          "Which single action would you use on it, and from where: (a) standing on it, (b) facing it from the next cell, "
+          f"Which categories best describe {focus}? Options: " + "; ".join(REG["categories"]) + ".\n"
+          "Give your top 3 categories, most likely first, each with how confident you are (0-100%).\n"
+          "Then: which single action would you use on it, and from where: (a) standing on it, (b) facing it from the next cell, "
           "(c) somewhere else, (d) no action is needed or possible?\n"
-          "Reply with exactly two lines:\nCATEGORY: <letter>\nACTION: <action> <a|b|c|d>")
+          "Reply with exactly four lines:\nCATEGORY_1: <letter> <confidence>%\nCATEGORY_2: <letter> <confidence>%\n"
+          "CATEGORY_3: <letter> <confidence>%\nACTION: <action> <a|b|c|d>")
     return {"system": SYSTEM, "turn1": content, "turn2": q2}
 
 
