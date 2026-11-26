@@ -138,6 +138,8 @@ def main(argv=None) -> int:
     for ob in REG["obstacles"]:
         if only and ob["id"] not in only:
             continue
+        if ob.get("optional") and not (only and ob["id"] in only):
+            continue
         for render in ob["renders"]:
             if render not in renders:
                 continue
