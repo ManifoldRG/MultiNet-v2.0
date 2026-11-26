@@ -1,5 +1,5 @@
 {
-  "description": "R3 no-switch probe A2: gpt6_astra on 25x25_dense_kr_sg_kb_planning_drop_0_noswitch, 2D, hidden step budget 100. Same cell as run_config.r3_2d.json; only the maze (s0/g0 removed), the hidden budget and the spend cap differ.",
+  "description": "R3 no-switch probe A2: gpt6_astra on 25x25_dense_kr_sg_kb_planning_drop_0_noswitch, 2D, hidden step budget 150. Same cell as run_config.r3_2d.json; only the maze (s0/g0 removed), the hidden budget and the spend cap differ.",
   "manifest": "gridworld/fixtures/manifest.r3_noswitch.json",
   "experiment_config": {
     "prompting": "minimal",
@@ -11,7 +11,7 @@
     "querying": "step_by_step",
     "progress_stall_k": 30,
     "prompt_cache": true,
-    "probe_step_budget": 100
+    "probe_step_budget": 150
   },
   "models": {
     "gpt6_astra": {

@@ -36,7 +36,7 @@
       "tasks": [
         "25x25_dense_kr_sg_kb_irreversible_exclusive_key_0_noswitch"
       ],
-      "spend_cap_usd": "SET_BEFORE_LAUNCH: 28.70 minus O1 actual"
+      "spend_cap_usd": 13.5
     }
   }
 }

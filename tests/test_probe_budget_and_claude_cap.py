@@ -151,3 +151,24 @@ def test_short_variants_only_open_the_listed_walls():
         for k in ("mechanisms", "rules", "goal", "max_steps"):
             assert v[k] == parent[k], (t["task_id"], k)
         assert v["maze"]["start"] == parent["maze"]["start"] and v["maze"]["dimensions"] == parent["maze"]["dimensions"]
+
+
+def test_late_start_variant_changes_only_start_s1_g1():
+    man = REPO / "gridworld/fixtures/manifest.r3_late.json"
+    if not man.exists():
+        pytest.skip("late variant not built (scripts/build_r3_late_start.py)")
+    (t,) = json.loads(man.read_text())["tasks"]
+    v = json.loads((REPO / t["source"]).read_text())
+    p = json.loads((REPO / "gridworld/fixtures/r3_noswitch" / f"{t['variant_of']}.json").read_text())
+    assert v["maze"]["start"] == [15, 3] and p["maze"]["start"] == [1, 1]
+    assert {k: v["maze"][k] for k in v["maze"] if k != "start"} == {k: p["maze"][k] for k in p["maze"] if k != "start"}
+    assert v["mechanisms"]["switches"] == [] and [s["id"] for s in p["mechanisms"]["switches"]] == ["s1"]
+    vg = {g["id"]: g for g in v["mechanisms"]["gates"]}
+    pg = {g["id"]: g for g in p["mechanisms"]["gates"]}
+    assert vg["g1"]["initial_state"] == "open" and pg["g1"]["initial_state"] == "closed"
+    assert {**vg["g1"], "initial_state": "closed"} == pg["g1"]
+    for k in p["mechanisms"]:
+        if k not in ("switches", "gates"):
+            assert v["mechanisms"][k] == p["mechanisms"][k], k
+    for k in ("rules", "goal", "max_steps"):
+        assert v[k] == p[k]
