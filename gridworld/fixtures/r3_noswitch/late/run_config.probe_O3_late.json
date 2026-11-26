@@ -31,7 +31,7 @@
       "tasks": [
         "25x25_dense_kr_sg_kb_irreversible_exclusive_key_0_noswitch_late_bluekey"
       ],
-      "spend_cap_usd": "SET_BEFORE_LAUNCH"
+      "spend_cap_usd": 11.0
     }
   }
 }
