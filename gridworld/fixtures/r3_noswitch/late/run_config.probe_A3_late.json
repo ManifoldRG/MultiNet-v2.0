@@ -1,5 +1,5 @@
 {
-  "description": "R3 probe A3 (R3-3b option A, NOT yet approved): GPT-6 Astra, 2D, late start beside the blue key (pairs with O3), hidden budget 59; spend cap 3.15 so one worst-case call stays inside the $3.43 left.",
+  "description": "R3 probe A3 (R3-3b option A, approved 2026-11-27): GPT-6 Astra, 2D, late start beside the blue key (pairs with O3), hidden budget 59. max_tokens 10000 (above every logged Astra output, max 8207 over 6857 queries) and agent cap $2.95, so the final call cannot take total Astra spend past the $3.43 left.",
   "manifest": "gridworld/fixtures/manifest.r3_late.json",
   "experiment_config": {
     "prompting": "minimal",
@@ -17,14 +17,14 @@
     "gpt6_astra": {
       "provider": "openai",
       "model": "gpt-6-astra",
-      "max_tokens": 64000,
+      "max_tokens": 10000,
       "reasoning_effort": "xhigh",
       "service_tier": "flex",
       "image_detail": "high",
       "enable_prompt_cache": true,
       "timeout": 1800,
       "max_attempts": 30,
-      "spend_cap_usd": 3.15,
+      "spend_cap_usd": 2.95,
       "group": "openai-api",
       "worker_count": 1,
       "worker_role": "worker",
