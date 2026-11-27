@@ -206,7 +206,7 @@ def describe_cell(
 
     for door in task_spec.mechanisms.doors:
         if to_row_col(door.position) == (row, col):
-            status = "open" if door.id in state.open_doors else door.initial_state
+            status = "open" if door.id in state.open_doors else "locked"
             return observation_templates.CELL_DOOR.format(
                 status=status,
                 requires_key=door.requires_key,
@@ -216,12 +216,12 @@ def describe_cell(
 
     for gate in task_spec.mechanisms.gates:
         if to_row_col(gate.position) == (row, col):
-            cur = "open" if gate.id in state.open_gates else gate.initial_state
+            cur = "open" if gate.id in state.open_gates else "closed"
             return observation_templates.CELL_GATE.format(state=cur, row=row, col=col)
 
     for switch in task_spec.mechanisms.switches:
         if to_row_col(switch.position) == (row, col):
-            on_off = "on" if switch.id in state.active_switches else switch.initial_state
+            on_off = "on" if switch.id in state.active_switches else "off"
             return observation_templates.CELL_SWITCH.format(
                 state=on_off,
                 row=row,

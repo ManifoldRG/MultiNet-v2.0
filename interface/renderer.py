@@ -117,7 +117,7 @@ def _mechanism_lines(task_spec: TaskSpecification, state: GridState | None = Non
 
     for door in task_spec.mechanisms.doors:
         row, col = to_row_col(door.position)
-        status = "open" if door.id in open_doors else door.initial_state
+        status = "open" if door.id in open_doors else ("locked" if state is not None else door.initial_state)
         parts.append(
             observation_templates.DOOR_LINE.format(
                 status=status,
@@ -130,7 +130,7 @@ def _mechanism_lines(task_spec: TaskSpecification, state: GridState | None = Non
     gates, switches = compact_ids(task_spec)
     for switch in task_spec.mechanisms.switches:
         row, col = to_row_col(switch.position)
-        on_off = "on" if switch.id in active else switch.initial_state
+        on_off = "on" if switch.id in active else ("off" if state is not None else switch.initial_state)
         parts.append(
             observation_templates.SWITCH_LINE.format(
                 switch_id=switches[switch.id],
@@ -143,7 +143,7 @@ def _mechanism_lines(task_spec: TaskSpecification, state: GridState | None = Non
 
     for gate in task_spec.mechanisms.gates:
         row, col = to_row_col(gate.position)
-        cur = "open" if gate.id in open_gates else gate.initial_state
+        cur = "open" if gate.id in open_gates else ("closed" if state is not None else gate.initial_state)
         parts.append(
             observation_templates.GATE_LINE.format(
                 gate_id=gates[gate.id],
@@ -246,7 +246,7 @@ def _mechanism_payload(task_spec: TaskSpecification, state: GridState | None = N
         "keys": [_key_status(key, state) for key in task_spec.mechanisms.keys],
         "doors": [
             {
-                "status": "open" if door.id in open_doors else door.initial_state,
+                "status": "open" if door.id in open_doors else ("locked" if state is not None else door.initial_state),
                 "color": door.requires_key,
                 "row": to_row_col(door.position)[0],
                 "col": to_row_col(door.position)[1],
@@ -259,7 +259,7 @@ def _mechanism_payload(task_spec: TaskSpecification, state: GridState | None = N
                 "switch_type": switch.switch_type,
                 "row": to_row_col(switch.position)[0],
                 "col": to_row_col(switch.position)[1],
-                "status": "on" if switch.id in active else switch.initial_state,
+                "status": "on" if switch.id in active else ("off" if state is not None else switch.initial_state),
             }
             for switch in task_spec.mechanisms.switches
         ],
@@ -268,7 +268,7 @@ def _mechanism_payload(task_spec: TaskSpecification, state: GridState | None = N
                 "id": gates[gate.id],
                 "row": to_row_col(gate.position)[0],
                 "col": to_row_col(gate.position)[1],
-                "status": "open" if gate.id in open_gates else gate.initial_state,
+                "status": "open" if gate.id in open_gates else ("closed" if state is not None else gate.initial_state),
                 "initial_status": gate.initial_state,
             }
             for gate in task_spec.mechanisms.gates

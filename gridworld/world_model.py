@@ -375,7 +375,11 @@ def goal_still_reachable(ctx: TaskPlanningContext, state: PlannerState) -> bool:
     picked up with empty hands, or while holding a key when a reachable cell
     allows a drop. A closed gate counts once a usable switch for it is reachable
     or its switch is about to shut (gates then return to their initial state),
-    and a portal pad leads to every end of its portal."""
+    and a portal pad leads to every end of its portal.
+
+    A reachable death portal counts as recovery: dying resets the maze to its
+    start, which is always solvable for these tasks, so the episode is not stuck.
+    """
     key_cells = {(x, y): ctx.keys_by_id[key_id]["color"] for key_id, x, y in state.key_positions}
     usable = {
         pos: switch["controls"]
@@ -392,8 +396,10 @@ def goal_still_reachable(ctx: TaskPlanningContext, state: PlannerState) -> bool:
     }
 
     def passable(pos: tuple[int, int]) -> bool:
-        if pos in ctx.walls or pos in state.sealed or pos in ctx.hazards or pos in ctx.solid_blocks or pos in ctx.kill_cells:
+        if pos in ctx.walls or pos in state.sealed or pos in ctx.hazards or pos in ctx.solid_blocks:
             return False
+        if pos in ctx.kill_cells:
+            return True
         door = ctx.doors_by_pos.get(pos)
         if door and door["id"] not in state.open_doors:
             return door["id"] not in state.shut_doors and door["color"] in colors
@@ -407,7 +413,7 @@ def goal_still_reachable(ctx: TaskPlanningContext, state: PlannerState) -> bool:
         seen = {state.agent_pos}
         while queue:
             x, y = queue.popleft()
-            if (x, y) == ctx.goal:
+            if (x, y) == ctx.goal or (x, y) in ctx.kill_cells:
                 return True
             nxt = [(x + dx, y + dy) for dx, dy in DIRECTION_VECTORS]
             if (x, y) in ctx.portal_at:

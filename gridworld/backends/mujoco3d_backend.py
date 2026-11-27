@@ -110,6 +110,8 @@ class Mujoco3DBackend(AbstractGridBackend):
             frozenset(doors.items()),
             rotators,
             freeze,
+            frozenset(tuple(int(c) for c in cell) for cell in state.sealed),
+            int(state.rule_tick),
             self._camera,
             self._tilt,
         )
