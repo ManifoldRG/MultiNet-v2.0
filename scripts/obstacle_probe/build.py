@@ -28,6 +28,15 @@ REG = json.loads((Path(__file__).parent / "registry.json").read_text())
 ACTIONS = ["TURN_LEFT", "TURN_RIGHT", "MOVE_FORWARD", "PICKUP", "DROP", "TOGGLE", "DONE"]
 # The runs' system message, verbatim (R3 2D/3D, minimal prompting).
 SYSTEM = "Task: Solve the maze by reaching the goal.\nValid actions: TURN_LEFT, TURN_RIGHT, MOVE_FORWARD, PICKUP, DROP, TOGGLE, DONE."
+# B4 (--explain): the stand-on rule and a labelled switch picture, shown before every item.
+EXPLAIN = ("How this game works: to pick up a key, stand on the key's cell and use PICKUP. To use a switch, "
+           "stand on the switch's cell and use TOGGLE; it opens or closes the gate of the same colour.")
+REF_SWITCH = {"id": "ref_switch", "mech": {"switches": [{"id": "s1", "position": [4, 2], "controls": ["g1"],
+              "color": "yellow", "switch_type": "toggle", "initial_state": "off"}],
+              "gates": [{"id": "g1", "position": [1, 1], "initial_state": "closed", "color": "yellow"}]},
+              "frames": [{"actions": []}]}
+REF_CAPTION = ("Reference picture: the switch is the yellow object two cells straight ahead of you. "
+               "Nothing else in this picture is part of the question below.")
 
 
 def scene_spec(ob: dict) -> dict:
@@ -89,10 +98,13 @@ def _summarise(actions: list[str]) -> str:
     return ", ".join(actions)
 
 
-def prompts(ob: dict, render: str, frames: list[dict], image_names: list[str]) -> dict:
+def prompts(ob: dict, render: str, frames: list[dict], image_names: list[str], ref_image: str | None = None) -> dict:
     you = "" if ob.get("no_you_line") else REG["renders"][render]["you_line"] + " "
     focus = ob.get("focus", "the cell directly in front of you")
     content = []
+    if ref_image:
+        content += [{"type": "text", "text": EXPLAIN + " " + REG["renders"][render]["you_line"]},
+                    {"type": "text", "text": REF_CAPTION}, {"type": "image", "file": ref_image}]
     if ob.get("temporal"):
         content.append({"type": "text", "text": f"Two moments from the maze game you are playing. {you}"})
         for i, (fr, name) in enumerate(zip(frames, image_names)):
@@ -132,11 +144,18 @@ def main(argv=None) -> int:
     ap.add_argument("--only", default=None)
     ap.add_argument("--render", default="2d,3d")
     ap.add_argument("--print", action="store_true")
+    ap.add_argument("--explain", action="store_true", help="B4: add the stand-on rule and a reference switch picture")
     a = ap.parse_args(argv)
     only = set(a.only.split(",")) if a.only else None
     renders = a.render.split(",")
     a.out.mkdir(parents=True, exist_ok=True)
     items = []
+    refs = {}
+    if a.explain:
+        for render in renders:
+            fr = capture(REF_SWITCH, render)[0]
+            refs[render] = f"ref_switch__{render}.png"
+            Image.fromarray(fr["frame"]).save(a.out / refs[render])
     for ob in REG["obstacles"]:
         if only and ob["id"] not in only:
             continue
@@ -151,7 +170,7 @@ def main(argv=None) -> int:
                 name = f"{ob['id']}__{render}__step{fr['step']:02d}.png"
                 Image.fromarray(fr["frame"]).save(a.out / name)
                 names.append(name)
-            p = prompts(ob, render, frames, names)
+            p = prompts(ob, render, frames, names, refs.get(render))
             item = {"key": f"{ob['id']}|{render}", "obstacle": ob["id"], "family": ob["family"], "render": render,
                     "temporal": bool(ob.get("temporal")), "images": names, "prompt": p, "truth": ob["truth"]}
             items.append(item)
