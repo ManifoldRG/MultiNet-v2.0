@@ -7,7 +7,7 @@ Cumulative arms on the R3 2D cell:
   2 + outcome    each history step also shows its Feedback line (as the text view)
   3 + notes      + a NOTES line the model rewrites each step, shown back next step
   4 + rules      + the repo's stand-on interaction-rules line (minimal_interaction_rules_stand)
-Hidden step budget (default 45: R3 2D Astra passed the opening gate at steps 36-49
+Approved 2026-11-28 at a $14 shared cap, budget 45. Hidden step budget (default 45: R3 2D Astra passed the opening gate at steps 36-49
 when it passed at all). GPT-6 Astra on Flex, max_tokens 10000 (as A3/B1). All four
 arms share one hard cap in one process (scripts/run_configs_shared_cap.py).
 """

@@ -1,5 +1,5 @@
 {
-  "description": "B3 arm 4_rules: R3 2D cell + {'image_history_feedback': True, 'model_notes': True, 'prompting': 'minimal_interaction_rules_stand'}; base maze; hidden budget 45; shared $7.0 cap across the four arms.",
+  "description": "B3 arm 4_rules: R3 2D cell + {'image_history_feedback': True, 'model_notes': True, 'prompting': 'minimal_interaction_rules_stand'}; base maze; hidden budget 45; shared $14.0 cap across the four arms.",
   "manifest": "gridworld/fixtures/manifest.r3.json",
   "experiment_config": {
     "prompting": "minimal_interaction_rules_stand",
@@ -26,7 +26,7 @@
       "enable_prompt_cache": true,
       "timeout": 1800,
       "max_attempts": 30,
-      "spend_cap_usd": 7.0,
+      "spend_cap_usd": 14.0,
       "group": "openai-api",
       "worker_count": 1,
       "worker_role": "worker",
