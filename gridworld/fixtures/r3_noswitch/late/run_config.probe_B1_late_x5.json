@@ -1,0 +1,38 @@
+{
+  "description": "B1 (approved 2026-11-28): five more GPT-6 Astra runs of A3 (late start beside the blue key, 2D, hidden budget 59, max_tokens 10000, Flex), run as seeds 1-5 in one process (the maze is seed-invariant) under one $11 hard cap.",
+  "manifest": "gridworld/fixtures/manifest.r3_late.json",
+  "experiment_config": {
+    "prompting": "minimal",
+    "observation": "image_only",
+    "context_window": "full",
+    "chat_history": "stateless",
+    "in_context_learning": "zero_shot",
+    "action_space": "egocentric",
+    "querying": "step_by_step",
+    "progress_stall_k": 30,
+    "prompt_cache": true,
+    "probe_step_budget": 59
+  },
+  "models": {
+    "gpt6_astra": {
+      "provider": "openai",
+      "model": "gpt-6-astra",
+      "max_tokens": 10000,
+      "reasoning_effort": "xhigh",
+      "service_tier": "flex",
+      "image_detail": "high",
+      "enable_prompt_cache": true,
+      "timeout": 1800,
+      "max_attempts": 30,
+      "spend_cap_usd": 11.0,
+      "group": "openai-api",
+      "worker_count": 1,
+      "worker_role": "worker",
+      "worker_concurrency": 1,
+      "max_in_flight": 1,
+      "tasks": [
+        "25x25_dense_kr_sg_kb_irreversible_exclusive_key_0_noswitch_late_bluekey"
+      ]
+    }
+  }
+}
