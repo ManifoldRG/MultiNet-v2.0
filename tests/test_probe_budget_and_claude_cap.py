@@ -174,3 +174,12 @@ def test_late_start_variant_changes_only_start_s1_g1():
             assert v["mechanisms"][k] == p["mechanisms"][k], k
     for k in ("rules", "goal", "max_steps"):
         assert v[k] == p[k]
+
+
+def test_resume_final_state_compare_ignores_set_order():
+    from scripts.resume_from_archive import mismatched_state_keys, states_match
+
+    a = {"collected_keys": ["kR", "kB"], "open_doors": ["DR"], "agent_position": [10, 14]}
+    b = {"collected_keys": ["kB", "kR"], "open_doors": ["DR"], "agent_position": [10, 14]}
+    assert states_match(a, b)
+    assert mismatched_state_keys(a, {**b, "agent_position": [9, 14]}) == ["agent_position"]

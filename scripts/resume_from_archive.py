@@ -299,6 +299,19 @@ class _ScriptedAgent:
         )
 
 
+def mismatched_state_keys(replayed: dict, archived: dict) -> list:
+    """Keys whose values differ, comparing set-valued fields (collected keys,
+    open doors, ...) without regard to order, as the per-step replay check does."""
+    from interface.episode_checkpoint import _canonical_state
+
+    a, b = _canonical_state(replayed), _canonical_state(archived)
+    return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+
+
+def states_match(replayed: dict, archived: dict) -> bool:
+    return not mismatched_state_keys(replayed, archived)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--archive-dir", required=True, type=Path,
@@ -408,11 +421,8 @@ def main() -> int:
     step_records = [r for r in episode["transcript"] if r.get("kind") == "step"]
     replayed_final = _json_safe(state_snapshot(stepper.state))
     archived_final = episode["final_state"]
-    final_matches = replayed_final == archived_final
-    mismatched_keys = [
-        k for k in set(archived_final) | set(replayed_final)
-        if archived_final.get(k) != replayed_final.get(k)
-    ]
+    final_matches = states_match(replayed_final, archived_final)
+    mismatched_keys = mismatched_state_keys(replayed_final, archived_final)
 
     report = {
         "steps_replayed": stepper.step_index,
