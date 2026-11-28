@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Launch one rung of the R3 frontier smoke (Fable 5.2, GPT-6.2 Astra). PAID: run
-# only with Sean's approval for that rung.
+# Launch the R3 frontier smoke (Fable 5.2, GPT-6.2 Astra), or one stage of it.
+# PAID: run only with Sean's approval of the whole smoke.
 #
 #   set -a; . <main checkout>/.env; set +a
-#   scripts/launch_frontier_smoke.sh rung0|rung1|rung2|rung3 [--dry-run]
+#   scripts/launch_frontier_smoke.sh all|text|images [--dry-run]
 #
-# Rungs (slow step-ups in price):
-#   rung0  NL, mix_all, both models                       caps $85 + $10
-#   rung1  NL, mix_commitment + mix_recoverable           caps 2 x ($85 + $10)
-#   rung2  2D, all three mazes, both models               caps 3 x ($185 + $40)
-#   rung3  3D, all three mazes, both models               caps 3 x ($250 + $40)
+# Stages (set B mazes: mix_all, mix_commitment, irreversible_planning_exclusive_disappear_gates):
+#   text    text view, 3 mazes x both models (6 episodes)    caps 3 x ($85 + $10)
+#   images  2D and 3D, 3 mazes x both models (12 episodes)   caps 3 x ($185 + $40 + $250 + $40)
+#   all     text, then a health check, then images. The check stops before the
+#           image stage if any text episode ended in an agent error, or any call
+#           was refused or truncated.
 #
 # Each episode is its own process, so its spend_cap_usd is a per-episode hard
 # cap (the agents reserve the worst case of the next call, and of any retried
@@ -19,19 +20,37 @@
 set -euo pipefail
 WT="$(cd "$(dirname "$0")/.." && pwd)"
 PY="${PY:-/home/sean/venvs/multinet-3d/bin/python}"
-RUNG="${1:?usage: $0 rung0|rung1|rung2|rung3 [--dry-run]}"
+RUNG="${1:?usage: $0 all|text|images [--dry-run]}"
 DRY="${2:-}"
 
+MAZES="mix_all mix_commitment irreversible_planning_exclusive_disappear_gates"
 episodes() {
+  local arms
   case "$1" in
-    rung0) echo "nl:fable52:mix_all nl:astra62:mix_all" ;;
-    rung1) echo "nl:fable52:mix_commitment nl:astra62:mix_commitment nl:fable52:mix_recoverable nl:astra62:mix_recoverable" ;;
-    rung2|rung3)
-      local arm=2d; [[ "$1" == rung3 ]] && arm=3d
-      for m in fable52 astra62; do for z in mix_all mix_commitment mix_recoverable; do printf '%s ' "$arm:$m:$z"; done; done ;;
-    *) echo "unknown rung $1" >&2; exit 2 ;;
+    text) arms="nl" ;;
+    images) arms="2d 3d" ;;
+    *) echo "unknown stage $1" >&2; exit 2 ;;
   esac
+  for a in $arms; do for m in fable52 astra62; do for z in $MAZES; do printf '%s ' "$a:$m:$z"; done; done; done
 }
+if [[ "$RUNG" == all ]]; then
+  "$0" text "$DRY" || exit $?
+  [[ "$DRY" == --dry-run ]] || PYTHONPATH="$WT" "$PY" - "$WT/artifacts/r3_frontier_smoke/text-$(git -C "$WT" rev-parse --short HEAD)" <<'PYCHECK' || { echo "health check failed: image stage NOT started" >&2; exit 3; }
+import glob, json, sys
+bad = []
+for p in glob.glob(f"{sys.argv[1]}/**/episode.json", recursive=True):
+    e = json.load(open(p))
+    qs = [t for t in e["transcript"] if t["kind"] == "query"]
+    if str(e.get("end_reason", "")).startswith("agent_error"):
+        bad.append(f"{p}: {e['end_reason'][:120]}")
+    for q in qs:
+        if q.get("stop_reason") == "refusal" or q.get("token_truncated"):
+            bad.append(f"{p}: query {q.get('query_index')} {q.get('stop_reason')}")
+print("\n".join(bad) or "health check: text stage clean")
+sys.exit(1 if bad else 0)
+PYCHECK
+  exec "$0" images "$DRY"
+fi
 
 cd "$WT"
 got="$(PYTHONPATH="$WT" "$PY" -c 'import gridworld; print(gridworld.__file__)')"

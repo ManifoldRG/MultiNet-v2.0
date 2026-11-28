@@ -16,8 +16,8 @@ FIXTURES = HERE.parent
 MAZES = {
     "mix_all": "25x25_dense_kr_sg_kb_mix_all_0",
     "mix_commitment": "25x25_dense_kr_sg_kb_mix_commitment_0",
-    "mix_recoverable": "25x25_dense_kr_sg_kb_mix_recoverable_0",
-}
+    "irreversible_planning_exclusive_disappear_gates": "25x25_dense_kr_sg_kb_irreversible_planning_exclusive_disappear_gates_0",
+}  # set B (2026-11-28): fewest solves in R3's text and 3D cells; 2D cells break the tie, then mechanisms
 # Per-episode hard caps (USD): about 300 steps at 1.3x the predecessor's output
 # per step, plus the agent's one-worst-call reserve (estimate_frontier_smoke_cost.py).
 CAPS = {"fable52": {"nl": 85, "2d": 185, "3d": 250}, "astra62": {"nl": 10, "2d": 40, "3d": 40}}

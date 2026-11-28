@@ -118,7 +118,7 @@ def synthetic_usd(new: str, f: dict, steps: int, out_mult: float) -> tuple[float
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--r3", required=True, type=Path)
-    ap.add_argument("--mazes", default="mix_all,mix_commitment,mix_recoverable")
+    ap.add_argument("--mazes", default="mix_all,mix_commitment,irreversible_planning_exclusive_disappear_gates")
     ap.add_argument("--json", type=Path)
     a = ap.parse_args(argv)
     eps = load(a.r3)

@@ -1,5 +1,5 @@
 {
-  "description": "R3 frontier smoke: fable52 on mix_recoverable, NL. R3 cell unchanged (copied from run_config.r3_nl.json); one episode, hard cap $85 incl. the one-worst-call reserve.",
+  "description": "R3 frontier smoke: astra62 on irreversible_planning_exclusive_disappear_gates, NL. R3 cell unchanged (copied from run_config.r3_nl.json); one episode, hard cap $10 incl. the one-worst-call reserve.",
   "manifest": "gridworld/fixtures/manifest.r3.json",
   "experiment_config": {
     "prompting": "minimal",
@@ -13,25 +13,24 @@
     "prompt_cache": true
   },
   "models": {
-    "fable52": {
-      "provider": "claude",
-      "model": "claude-fable-5-2",
-      "timeout": 3600,
-      "max_attempts": 8,
-      "enable_thinking": true,
-      "effort": "xhigh",
-      "cache_ttl": "1h",
+    "astra62": {
+      "provider": "openai",
+      "model": "gpt-6.2-astra",
+      "reasoning_effort": "xhigh",
+      "image_detail": "high",
+      "timeout": 1800,
+      "max_attempts": 30,
       "max_tokens": 64000,
       "enable_prompt_cache": true,
-      "group": "fable52-smoke",
+      "group": "astra62-smoke",
       "worker_count": 1,
       "worker_role": "worker",
       "worker_concurrency": 1,
       "max_in_flight": 1,
       "tasks": [
-        "25x25_dense_kr_sg_kb_mix_recoverable_0"
+        "25x25_dense_kr_sg_kb_irreversible_planning_exclusive_disappear_gates_0"
       ],
-      "spend_cap_usd": 85
+      "spend_cap_usd": 10
     }
   }
 }
