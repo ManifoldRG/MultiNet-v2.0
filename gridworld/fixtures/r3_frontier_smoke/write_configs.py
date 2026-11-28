@@ -20,7 +20,10 @@ MAZES = {
 }  # set B (2026-11-28): fewest solves in R3's text and 3D cells; 2D cells break the tie, then mechanisms
 # Per-episode hard caps (USD): about 300 steps at 1.3x the predecessor's output
 # per step, plus the agent's one-worst-call reserve (estimate_frontier_smoke_cost.py).
-CAPS = {"fable52": {"nl": 85, "2d": 185, "3d": 250}, "astra62": {"nl": 10, "2d": 40, "3d": 40}}
+# Approved 2026-11-28 (Sean, reduced smoke, total cap $525): Fable 5.2 in the text
+# view only; GPT-6.2 Astra in all three views. Fable 2D/3D are NOT approved, so no
+# config is written for them.
+CAPS = {"fable52": {"nl": 85}, "astra62": {"nl": 10, "2d": 40, "3d": 40}}
 
 
 def model_entry(model: str, arm: str, task_id: str) -> dict:
@@ -44,6 +47,8 @@ def main() -> int:
     for arm in ("nl", "2d", "3d"):
         r3 = json.loads((FIXTURES / f"run_config.r3_{arm}.json").read_text())
         for model in ("fable52", "astra62"):
+            if arm not in CAPS[model]:
+                continue  # not approved
             for maze, task_id in MAZES.items():
                 cfg = {
                     "description": (f"R3 frontier smoke: {model} on {maze}, {arm.upper()}. R3 cell unchanged "

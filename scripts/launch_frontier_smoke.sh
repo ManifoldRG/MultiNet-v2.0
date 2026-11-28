@@ -5,9 +5,12 @@
 #   set -a; . <main checkout>/.env; set +a
 #   scripts/launch_frontier_smoke.sh all|text|images [--dry-run]
 #
-# Stages (set B mazes: mix_all, mix_commitment, irreversible_planning_exclusive_disappear_gates):
-#   text    text view, 3 mazes x both models (6 episodes)    caps 3 x ($85 + $10)
-#   images  2D and 3D, 3 mazes x both models (12 episodes)   caps 3 x ($185 + $40 + $250 + $40)
+# Stages, as approved 2026-11-28 (total cap $525; set B mazes: mix_all,
+# mix_commitment, irreversible_planning_exclusive_disappear_gates):
+#   text    text view, 3 mazes x Fable 5.2 and GPT-6.2 Astra (6 episodes)   caps 3 x ($85 + $10) = $285
+#   images  2D and 3D, 3 mazes x GPT-6.2 Astra ONLY (6 episodes)            caps 6 x $40 = $240
+# Fable 5.2 2D/3D episodes are NOT approved: the image stage lists none, the
+# guard below refuses any, and no config exists for them.
 #   all     text, then a health check, then images. The check stops before the
 #           image stage if any text episode ended in an agent error, or any call
 #           was refused or truncated.
@@ -31,7 +34,9 @@ episodes() {
     images) arms="2d 3d" ;;
     *) echo "unknown stage $1" >&2; exit 2 ;;
   esac
-  for a in $arms; do for m in fable52 astra62; do for z in $MAZES; do printf '%s ' "$a:$m:$z"; done; done; done
+  local models="fable52 astra62"
+  [[ "$1" == images ]] && models="astra62"   # Fable 2D/3D not approved
+  for a in $arms; do for m in $models; do for z in $MAZES; do printf '%s ' "$a:$m:$z"; done; done; done
 }
 if [[ "$RUNG" == all ]]; then
   "$0" text "$DRY" || exit $?
@@ -65,6 +70,9 @@ echo "rung $RUNG at $SHA -> $OUT"
 pids=()
 for ep in $(episodes "$RUNG"); do
   IFS=: read -r arm model maze <<<"$ep"
+  if [[ "$model" == fable52 && "$arm" != nl ]]; then
+    echo "REFUSED: Fable 5.2 $arm episodes are not approved for this smoke" >&2; exit 4
+  fi
   cfg="gridworld/fixtures/r3_frontier_smoke/run_config.$arm.$model.$maze.json"
   [[ -f "$cfg" ]] || { echo "missing $cfg" >&2; exit 1; }
   cmd=(env PYTHONPATH="$WT" "$PY" -m scripts.run_pipeline --run-config "$cfg"
