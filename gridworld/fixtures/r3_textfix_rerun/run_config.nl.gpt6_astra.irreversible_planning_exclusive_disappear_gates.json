@@ -1,0 +1,37 @@
+{
+  "description": "Part A (2026-11-28): gpt-6-astra on irreversible_planning_exclusive_disappear_gates, R3 text view with the corrected gate text; otherwise run_config.r3_nl.json. One episode, hard cap $4.3.",
+  "manifest": "gridworld/fixtures/manifest.r3.json",
+  "experiment_config": {
+    "prompting": "minimal",
+    "observation": "text_only",
+    "context_window": "full",
+    "chat_history": "stateless",
+    "in_context_learning": "zero_shot",
+    "action_space": "egocentric",
+    "querying": "step_by_step",
+    "progress_stall_k": 30,
+    "prompt_cache": true
+  },
+  "models": {
+    "gpt6_astra": {
+      "provider": "openai",
+      "model": "gpt-6-astra",
+      "max_tokens": 64000,
+      "reasoning_effort": "xhigh",
+      "service_tier": "flex",
+      "image_detail": "high",
+      "enable_prompt_cache": true,
+      "timeout": 1800,
+      "max_attempts": 30,
+      "spend_cap_usd": 4.3,
+      "group": "openai-api",
+      "worker_count": 1,
+      "worker_role": "worker",
+      "tasks": [
+        "25x25_dense_kr_sg_kb_irreversible_planning_exclusive_disappear_gates_0"
+      ],
+      "worker_concurrency": 1,
+      "max_in_flight": 1
+    }
+  }
+}
