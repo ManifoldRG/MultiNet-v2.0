@@ -26,7 +26,8 @@ from interface.agents.openai_agent import long_context_price_for, price_for, usa
 
 PREDECESSOR = {"claude-fable-5-2": "claude-opus-5-5", "gpt-6.2-astra": "gpt-6-astra"}
 TIER = {"gpt-6-astra": "flex", "gpt-6.2-astra": None}  # what each line ran on
-SHORTEST = {"mix_all": 153, "mix_commitment": 165, "mix_recoverable": 165}  # R3 analysis/maze_numbers.csv
+SHORTEST = {"mix_all": 153, "mix_commitment": 165, "mix_recoverable": 165,
+            "irreversible_planning_exclusive_disappear_gates": 180}  # R3 analysis/maze_numbers.csv
 
 
 def arm_of(run_dir: Path) -> str:
