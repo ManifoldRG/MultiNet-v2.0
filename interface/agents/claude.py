@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 from interface.agents.anthropic_batch import run_message_batch
-from interface.agents.http_retry import call_with_retry
+from interface.agents.http_retry import call_with_retry, may_have_billed
 from interface.agents.reply import Reply, detect_token_truncated
 from interface.agents.runner_messages import (
     ContentPart,
@@ -273,6 +273,7 @@ def _post_messages(
     max_attempts: int = 5,
     enable_thinking: bool = False,
     effort: Optional[str] = None,
+    on_retry=None,
 ) -> Reply:
     body = _build_request_body(
         model=model,
@@ -305,8 +306,15 @@ def _post_messages(
         with urllib.request.urlopen(req, timeout=effective_timeout) as resp:
             return json.loads(resp.read().decode())
 
+    retries: List[str] = []
+
+    def _retried(exc: BaseException, attempt: int) -> None:
+        retries.append(type(exc).__name__)
+        if on_retry is not None:
+            on_retry(exc, attempt)
+
     try:
-        payload = call_with_retry(_do_request, max_attempts=max_attempts)
+        payload = call_with_retry(_do_request, max_attempts=max_attempts, on_retry=_retried)
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode(errors="replace")
         raise RuntimeError(f"Anthropic API HTTP {exc.code}: {detail}") from exc
@@ -335,7 +343,26 @@ def _post_messages(
         thinking=thinking,
         stop_reason=stop_reason,
         token_truncated=detect_token_truncated(stop_reason, usage, max_tokens),
+        meta=_response_meta(payload, retries),
     )
+
+
+def _response_meta(payload: Dict[str, object], retries: List[str]) -> Optional[Dict[str, object]]:
+    """Billing facts the token counts do not carry: the served model, service
+    tier and inference geography (US-only inference bills 1.1x), plus the HTTP
+    retries behind this reply (a retried timeout may have been billed too)."""
+    raw = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+    meta: Dict[str, object] = {}
+    for key, value in (
+        ("model", payload.get("model")),
+        ("service_tier", raw.get("service_tier")),
+        ("inference_geo", raw.get("inference_geo")),
+    ):
+        if value is not None:
+            meta[key] = value
+    if retries:
+        meta["http_retries"] = list(retries)
+    return meta or None
 
 
 # Standard-API USD per 1M tokens: (input, cache read, output). Cache writes are
@@ -360,6 +387,19 @@ def claude_usage_usd(model: str, usage: Optional[Dict[str, int]]) -> float:
     uncached = max(0, total_in - read - w5 - w1)
     return (uncached * p_in + read * p_read + w5 * p_in * 1.25 + w1 * p_in * 2.0
             + int(usage.get("output_tokens") or 0) * p_out) / 1_000_000
+
+
+def claude_worst_call_usd(model: str, input_tokens: int, max_tokens: int, write_multiplier: float = 1.25) -> float:
+    """Most one request can cost: every input token written to the cache (or,
+    with caching off, billed uncached) plus a full ``max_tokens`` of output."""
+    p_in, _p_read, p_out = CLAUDE_PRICES[model]
+    return (input_tokens * p_in * max(1.0, write_multiplier) + max_tokens * p_out) / 1_000_000
+
+
+def next_input_estimate(last_input_tokens: int) -> int:
+    """Upper estimate of the next prompt from the last one: the prompt grows by
+    one observation per step, so 10% plus 8k tokens covers a new frame."""
+    return int(last_input_tokens * 1.1) + 8000
 
 
 class _ClaudeSpend:
@@ -405,7 +445,10 @@ class ClaudeAnthropicConfig:
     batch_deadline_s: float = 7200.0
     batch_cancel_grace_s: float = 300.0
     # Optional hard cap on this process's Claude spend (standard-API prices).
-    # Checked before every sync request; overshoot is at most one request.
+    # Checked before every sync request against spend so far plus the worst
+    # case of the next request (claude_worst_call_usd), so the cap is never
+    # passed. A retry after a timeout or dropped connection also reserves one
+    # worst-case call, since the provider may have billed the lost attempt.
     spend_cap_usd: Optional[float] = None
 
 
@@ -418,6 +461,7 @@ class ClaudeAnthropicAgent:
     last_usage: Optional[Dict[str, int]] = field(default=None, init=False)
     last_thinking: Optional[str] = field(default=None, init=False)
     _batch_rounds: int = field(default=0, init=False)
+    _last_input_tokens: int = field(default=0, init=False)
 
     def __post_init__(self) -> None:
         _cache_control(self.config.cache_ttl)
@@ -452,12 +496,28 @@ class ClaudeAnthropicAgent:
             )
         self.api_key = key
 
+    def worst_next_call_usd(self) -> float:
+        write = 1.0
+        if self.config.enable_prompt_cache:
+            write = 2.0 if self.config.cache_ttl == "1h" else 1.25
+        return claude_worst_call_usd(
+            self.config.model, next_input_estimate(self._last_input_tokens), self.config.max_tokens, write
+        )
+
     def generate(self, messages: List[dict]) -> Reply:
         cap = self.config.spend_cap_usd
-        if cap is not None and CLAUDE_SPEND.usd >= cap:
+        reserve = self.worst_next_call_usd() if cap is not None else 0.0
+        if cap is not None and CLAUDE_SPEND.usd + reserve > cap:
             raise ClaudeSpendCapReached(
-                f"Claude spend cap ${cap:.2f} reached (running total ${CLAUDE_SPEND.usd:.2f}); refusing request."
+                f"Claude spend cap ${cap:.2f} reached: running total ${CLAUDE_SPEND.usd:.2f} plus the "
+                f"worst case of the next call ${reserve:.2f} would pass it; refusing request."
             )
+
+        def _on_retry(exc: BaseException, attempt: int) -> None:
+            # The lost attempt may still be billed: hold a worst-case call for it.
+            if cap is not None and may_have_billed(exc):
+                CLAUDE_SPEND.add(reserve)
+
         system, turns = self._prepared(messages, ttl=self.config.cache_ttl)
         reply = _post_messages(
             self.api_key,
@@ -470,9 +530,12 @@ class ClaudeAnthropicAgent:
             max_attempts=self.config.max_attempts,
             enable_thinking=self.config.enable_thinking,
             effort=self.config.effort,
+            on_retry=_on_retry,
         )
+        usage = getattr(reply, "usage", None) or {}
+        self._last_input_tokens = int(usage.get("input_tokens") or 0) or self._last_input_tokens
         if cap is not None:
-            CLAUDE_SPEND.add(claude_usage_usd(self.config.model, getattr(reply, "usage", None)))
+            CLAUDE_SPEND.add(claude_usage_usd(self.config.model, usage))
         return reply
 
     def _prepared(

@@ -505,6 +505,8 @@ class EpisodeStepper:
             query_record["stop_reason"] = reply.stop_reason
         if reply.token_truncated:
             query_record["token_truncated"] = reply.token_truncated
+        if getattr(reply, "meta", None):
+            query_record["api_meta"] = reply.meta
         self.transcript.append(query_record)
         # check if we got any valid actions;
         # if not, we'll count it as a parse failure and give feedback,

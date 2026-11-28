@@ -101,13 +101,15 @@ def test_claude_spend_cap(monkeypatch):
 
     monkeypatch.setattr(claude_mod, "_post_messages", fake_post)
     agent = claude_mod.ClaudeAnthropicAgent(
-        config=claude_mod.ClaudeAnthropicConfig(model="claude-opus-5-5", spend_cap_usd=0.03), api_key="x")
-    agent.generate([{"role": "user", "content": "hi"}])
-    agent.generate([{"role": "user", "content": "hi"}])  # total $0.04 after this one
-    with pytest.raises(claude_mod.ClaudeSpendCapReached):
+        config=claude_mod.ClaudeAnthropicConfig(model="claude-opus-5-5", spend_cap_usd=0.11), api_key="x")
+    # Worst next call: 8k input written at 1.25x ($0.04) + 1,024 output ($0.0205).
+    assert agent.worst_next_call_usd() == pytest.approx(0.06048)
+    for _ in range(3):  # $0.00/$0.02/$0.04 + $0.0605 stay within $0.11
         agent.generate([{"role": "user", "content": "hi"}])
-    assert len(calls) == 2
-    assert claude_mod.CLAUDE_SPEND.usd == pytest.approx(0.04)
+    with pytest.raises(claude_mod.ClaudeSpendCapReached):  # $0.06 + $0.0605 > $0.11
+        agent.generate([{"role": "user", "content": "hi"}])
+    assert len(calls) == 3
+    assert claude_mod.CLAUDE_SPEND.usd == pytest.approx(0.06)
     claude_mod.CLAUDE_SPEND.reset()
 
 
