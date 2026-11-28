@@ -84,3 +84,34 @@ def test_model_notes_round_trip():
     nxt = _texts(st.next_query())[-1]
     assert "Your notes from your last step: switch is at my feet; gate east." in nxt
     assert last_model_notes([{"kind": "query", "assistant_reply": "FINAL_OUTPUT: TURN_LEFT"}]) is None
+
+
+def test_probe_stop_on_doors_ends_at_the_door():
+    from gridworld.backends.minigrid_backend import MiniGridBackend as MB
+
+    assert "probe_stop_on_doors" not in ExperimentConfig().to_dict()
+    with pytest.raises(ValueError):
+        ExperimentConfig(probe_stop_on_doors=[])
+    # A 7x5 room: red key underfoot after one step, red door two cells on.
+    spec = TaskSpecification.from_dict({
+        "task_id": "stop_on_door", "version": "2.0", "seed": 0, "difficulty_tier": 1, "description": "t",
+        "maze": {"dimensions": [7, 5], "walls": [[x, y] for x in range(7) for y in range(5) if x in (0, 6) or y in (0, 4)]
+                 + [[4, 1], [4, 3]], "start": [1, 2], "goal": [5, 2]},
+        "mechanisms": {"keys": [{"id": "kR", "position": [2, 2], "color": "red"}],
+                       "doors": [{"id": "DR", "position": [4, 2], "color": "red", "requires_key": "red", "initial_state": "locked"}],
+                       "switches": [], "gates": [], "blocks": [], "teleporters": [], "hazards": [], "rotating_tiles": [],
+                       "rotating_initial_directions": [], "frozen_tiles": [], "freeze_steps": 5, "death_portals": [],
+                       "phased_patches": []},
+        "rules": {"key_consumption": True}, "goal": {"type": "reach_position", "target": [5, 2]}, "max_steps": 50})
+    cfg = ExperimentConfig.from_dict({**ExperimentConfig().to_dict(), **R3_2D, "probe_stop_on_doors": ["DR"]})
+    be = MB(render_mode="rgb_array")
+    be.configure(spec)
+    st = EpisodeStepper(build_runner(cfg, be, spec), verbose=False)
+    st.start()
+    for action in ("MOVE_FORWARD", "PICKUP", "MOVE_FORWARD", "TOGGLE", "MOVE_FORWARD"):
+        if st.next_query() is None:
+            break
+        st.apply_reply(Reply(text=f"FINAL_OUTPUT: {action}", usage={}))
+    st.next_query()
+    assert st.finished and st.end_reason == "probe_decision"
+    assert [r["action"] for r in st.transcript if r.get("kind") == "step"][-1] == "TOGGLE"

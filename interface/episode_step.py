@@ -418,6 +418,12 @@ class EpisodeStepper:
                 self._finished = True
                 return None
 
+            stop_doors = getattr(self.config, "probe_stop_on_doors", None)
+            if stop_doors and set(stop_doors) & set(getattr(state, "open_doors", None) or ()):
+                self.end_reason = "probe_decision"
+                self._finished = True
+                return None
+
         self.end_reason = "max_steps"
         self._finished = True
         return None

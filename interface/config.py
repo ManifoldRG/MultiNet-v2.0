@@ -52,6 +52,10 @@ class ExperimentConfig:
     # - model_notes: the model writes a NOTES line each step and sees its latest
     #   notes at the next step.
     system_note: Optional[str] = None
+    # Probe-only stop rule: end the episode (end_reason "probe_decision") as soon
+    # as any of these door ids is open, e.g. ["DB", "DB2"] to stop at the
+    # exclusive-key decision. Left out of to_dict when unset.
+    probe_stop_on_doors: Optional[list] = None
     image_history_feedback: bool = False
     model_notes: bool = False
 
@@ -67,6 +71,10 @@ class ExperimentConfig:
                 raise ValueError(f"{f.name} must be one of {allowed}, got {value!r}")
         if self.system_note is not None and (not isinstance(self.system_note, str) or not self.system_note.strip()):
             raise ValueError(f"system_note must be None or a non-empty string, got {self.system_note!r}")
+        doors = self.probe_stop_on_doors
+        if doors is not None and (not isinstance(doors, (list, tuple)) or not doors
+                                  or not all(isinstance(d, str) and d for d in doors)):
+            raise ValueError(f"probe_stop_on_doors must be None or a non-empty list of door ids, got {doors!r}")
         for name in ("image_history_feedback", "model_notes"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be a bool, got {getattr(self, name)!r}")
@@ -102,7 +110,8 @@ class ExperimentConfig:
         # inputs/plan hashes) serialises exactly as before the field existed.
         if d.get("probe_step_budget") is None:
             d.pop("probe_step_budget", None)
-        for key, off in (("system_note", None), ("image_history_feedback", False), ("model_notes", False)):
+        for key, off in (("system_note", None), ("image_history_feedback", False), ("model_notes", False),
+                         ("probe_stop_on_doors", None)):
             if d.get(key) == off:
                 d.pop(key, None)
         return d

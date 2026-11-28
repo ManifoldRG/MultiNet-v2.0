@@ -323,6 +323,8 @@ def main() -> int:
     ap.add_argument("--extend-probe-budget", type=int, default=None,
                     help="continue an episode that ended on its hidden probe_step_budget, with this "
                          "new TOTAL step budget (still hidden from the model)")
+    ap.add_argument("--stop-on-doors", default=None,
+                    help="comma-separated door ids: end the continued episode (end_reason probe_decision) once any is open")
     ap.add_argument("--agent", default=None,
                     help="override: scripted:<ACTION> emits that action for 2 "
                          "queries then stops (no API key / spend)")
@@ -361,6 +363,8 @@ def main() -> int:
         if args.extend_probe_budget <= int(episode.get("steps_used") or 0):
             raise SystemExit("--extend-probe-budget must exceed the steps already used")
         exp_cfg["probe_step_budget"] = int(args.extend_probe_budget)
+    if args.stop_on_doors:
+        exp_cfg["probe_stop_on_doors"] = [d.strip() for d in args.stop_on_doors.split(",") if d.strip()]
     config = ExperimentConfig.from_dict(exp_cfg)
     task_spec = TaskSpecification.from_dict(episode["task_spec"])
     if render is None:
