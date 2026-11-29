@@ -11,7 +11,8 @@
     "querying": "step_by_step",
     "progress_stall_k": 30,
     "prompt_cache": true,
-    "probe_step_budget": 50
+    "probe_step_budget": 50,
+    "death_portal_recovers": false
   },
   "render": {
     "backend": "mujoco3d",

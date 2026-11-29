@@ -30,7 +30,7 @@ def main() -> int:
             entry.update({"tasks": [task_id], "spend_cap_usd": CAPS[name], "worker_concurrency": 1, "max_in_flight": 1})
             cfg = {"description": (f"Part A (2026-11-28): {model['model']} on {maze}, R3 text view with the corrected "
                                    f"gate text; otherwise run_config.r3_nl.json. One episode, hard cap ${CAPS[name]}."),
-                   "manifest": r3["manifest"], "experiment_config": r3["experiment_config"], "models": {name: entry}}
+                   "manifest": r3["manifest"], "experiment_config": {**r3["experiment_config"], "death_portal_recovers": False}, "models": {name: entry}}
             (HERE / f"run_config.nl.{name}.{maze}.json").write_text(json.dumps(cfg, indent=2) + "\n")
     return 0
 

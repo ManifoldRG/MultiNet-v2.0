@@ -77,6 +77,9 @@ class EpisodeStepper:
         self.backend = runner.backend
         self.task_spec = runner.task_spec
         self.config = runner.config
+        from gridworld.backends import apply_stuck_rule
+
+        apply_stuck_rule(self.backend, getattr(self.config, "death_portal_recovers", None))
         self.prompt = runner.prompt
         self.querying = runner.querying
         self._finished = False

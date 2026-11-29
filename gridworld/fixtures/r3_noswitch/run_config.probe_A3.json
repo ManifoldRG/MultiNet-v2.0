@@ -11,7 +11,8 @@
     "querying": "step_by_step",
     "progress_stall_k": 30,
     "prompt_cache": true,
-    "probe_step_budget": 100
+    "probe_step_budget": 100,
+    "death_portal_recovers": false
   },
   "models": {
     "gpt6_astra": {

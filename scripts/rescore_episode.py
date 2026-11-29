@@ -4,6 +4,8 @@ Used for resumed episodes: resume_from_archive writes episode.json but no
 run_score.json. Scores with the pipeline's own code path (episode_metrics +
 compute_runtime_score), taking the canonical paths and static score from the
 ORIGINAL run's artifacts root, exactly as score_episode in run_pipeline does.
+It scores the logged episode as it ended and never evaluates the stuck rule, so
+the runtime's stuck-rule default does not affect it.
 
     PYTHONPATH=<worktree> python scripts/rescore_episode.py --episode <episode.json> \
         --artifacts-root <original run artifacts root> --manifest <manifest> --model <model id> \

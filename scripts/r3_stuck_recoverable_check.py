@@ -28,6 +28,7 @@ def check(episode_path: str) -> dict | None:
         return None
     spec = TaskSpecification.from_dict(e["task_spec"])
     be = MiniGridBackend(render_mode="rgb_array")
+    be.death_portal_recovers = False  # replay under the R3 rule the episode ran with
     be.configure(spec)
     be.reset(seed=0)
     steps = [t for t in e["transcript"] if t["kind"] == "step"]

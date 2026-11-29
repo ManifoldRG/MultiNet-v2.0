@@ -60,7 +60,7 @@ def main() -> int:
     (OUT / "run_config.probe_O3_late.json").write_text(json.dumps({
         "description": f"R3 probe O3 (built, NOT approved to run): Opus 5.5, 2D, late start beside the blue key, hidden budget {budget}.",
         "manifest": "gridworld/fixtures/manifest.r3_late.json",
-        "experiment_config": {**base["experiment_config"], "probe_step_budget": budget},
+        "experiment_config": {**base["experiment_config"], "death_portal_recovers": False, "probe_step_budget": budget},
         "models": {"claude_opus55": mc}}, indent=2) + "\n")
     print("budget", budget, "->", path)
     return 0

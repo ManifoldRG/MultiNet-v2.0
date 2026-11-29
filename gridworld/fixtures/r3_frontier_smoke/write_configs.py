@@ -54,7 +54,7 @@ def main() -> int:
                                     f"(copied from run_config.r3_{arm}.json); one episode, hard cap "
                                     f"${CAPS[model][arm]} incl. the one-worst-call reserve."),
                     "manifest": r3["manifest"],
-                    "experiment_config": r3["experiment_config"],
+                    "experiment_config": {**r3["experiment_config"], "death_portal_recovers": False},  # the R3 stuck rule
                     "models": {model: model_entry(model, arm, task_id)},
                 }
                 if r3.get("render"):

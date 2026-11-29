@@ -82,6 +82,9 @@ for ep in $(episodes "$RUNG"); do
   fi
   cfg="gridworld/fixtures/r3_frontier_smoke/run_config.$arm.$model.$maze.json"
   [[ -f "$cfg" ]] || { echo "missing $cfg" >&2; exit 1; }
+  # The smoke reproduces R3's cell, including its stuck rule (death portals are walls).
+  "$PY" -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["experiment_config"].get("death_portal_recovers") is not False)' "$cfg" \
+    || { echo "REFUSED: $cfg does not pin the R3 stuck rule (experiment_config.death_portal_recovers: false)" >&2; exit 5; }
   cmd=(env PYTHONPATH="$WT" "$PY" -m scripts.run_pipeline --run-config "$cfg"
        --manifest gridworld/fixtures/manifest.r3.json --artifacts-root "$OUT/$arm.$model.$maze"
        --run-set-id "frontier_smoke_${arm}_${model}_${maze}" --difficulty-max-static-score 500000)

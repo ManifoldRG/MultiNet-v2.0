@@ -56,6 +56,12 @@ class ExperimentConfig:
     # as any of these door ids is open, e.g. ["DB", "DB2"] to stop at the
     # exclusive-key decision. Left out of to_dict when unset.
     probe_stop_on_doors: Optional[list] = None
+    # Stuck rule. None: the runtime default (gridworld.world_model.
+    # DEATH_PORTAL_RECOVERS_DEFAULT, r3_mazes' rule: a reachable death portal
+    # counts as recovery). False: the R3 rule (death portals are walls), which R3,
+    # its probes and the frontier smoke ran with; their configs pin it. Left out of
+    # to_dict when unset.
+    death_portal_recovers: Optional[bool] = None
     image_history_feedback: bool = False
     model_notes: bool = False
 
@@ -75,6 +81,8 @@ class ExperimentConfig:
         if doors is not None and (not isinstance(doors, (list, tuple)) or not doors
                                   or not all(isinstance(d, str) and d for d in doors)):
             raise ValueError(f"probe_stop_on_doors must be None or a non-empty list of door ids, got {doors!r}")
+        if self.death_portal_recovers is not None and not isinstance(self.death_portal_recovers, bool):
+            raise ValueError(f"death_portal_recovers must be None or a bool, got {self.death_portal_recovers!r}")
         for name in ("image_history_feedback", "model_notes"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be a bool, got {getattr(self, name)!r}")
@@ -111,7 +119,7 @@ class ExperimentConfig:
         if d.get("probe_step_budget") is None:
             d.pop("probe_step_budget", None)
         for key, off in (("system_note", None), ("image_history_feedback", False), ("model_notes", False),
-                         ("probe_stop_on_doors", None)):
+                         ("probe_stop_on_doors", None), ("death_portal_recovers", None)):
             if d.get(key) == off:
                 d.pop(key, None)
         return d

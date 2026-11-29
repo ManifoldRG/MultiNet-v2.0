@@ -12,7 +12,8 @@
     "progress_stall_k": 30,
     "prompt_cache": true,
     "probe_step_budget": 59,
-    "system_note": "A key is picked up with PICKUP while you stand on its cell."
+    "system_note": "A key is picked up with PICKUP while you stand on its cell.",
+    "death_portal_recovers": false
   },
   "models": {
     "claude_opus55": {

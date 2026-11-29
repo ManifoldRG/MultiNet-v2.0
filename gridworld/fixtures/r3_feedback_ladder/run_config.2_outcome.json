@@ -11,6 +11,7 @@
     "querying": "step_by_step",
     "progress_stall_k": 30,
     "prompt_cache": true,
+    "death_portal_recovers": false,
     "probe_step_budget": 45,
     "image_history_feedback": true
   },

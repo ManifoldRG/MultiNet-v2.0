@@ -39,7 +39,8 @@ def main(argv=None) -> int:
         cfg = {"description": f"B3 arm {arm}: R3 2D cell + {extra or 'nothing'}; base maze; hidden budget {a.budget}; "
                               f"shared ${a.cap} cap across the four arms.",
                "manifest": r3["manifest"],
-               "experiment_config": {**r3["experiment_config"], "probe_step_budget": a.budget, **extra},
+               "experiment_config": {**r3["experiment_config"], "death_portal_recovers": False,
+                                     "probe_step_budget": a.budget, **extra},
                "models": {"gpt6_astra": astra}}
         (HERE / f"run_config.{arm}.json").write_text(json.dumps(cfg, indent=2) + "\n")
     return 0
