@@ -25,7 +25,7 @@
 # resumed or relaunched automatically.
 set -euo pipefail
 WT="$(cd "$(dirname "$0")/.." && pwd)"
-PY="${PY:-/home/sean/venvs/multinet-3d/bin/python}"
+PY="${PY:-python}"
 RUNG="${1:?usage: $0 all|text|images|fable_images [--dry-run]}"
 DRY="${2:-}"
 

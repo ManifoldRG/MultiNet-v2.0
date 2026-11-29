@@ -1,7 +1,8 @@
 """Build shortened no-switch variants (probe, 2026-11-25).
 
 Takes the greedy pre-decision corridor cuts found by scripts/r3_corridor_cuts.py
-(gridworld/fixtures/r3_noswitch/corridor_cuts.json) and removes exactly those
+(gridworld/fixtures/r3_noswitch/corridor_cuts.json, not committed: run that script
+first, ~10+ minutes) and removes exactly those
 wall cells from the no-switch variant. Nothing else changes. Each short variant
 must be BFS-beatable, keep the same ordered mechanism interactions as its
 no-switch parent, and reach the decision point earlier.

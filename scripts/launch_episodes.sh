@@ -9,7 +9,7 @@
 # both API keys are set. Nothing is resumed or relaunched.
 set -euo pipefail
 WT="$(cd "$(dirname "$0")/.." && pwd)"
-PY="${PY:-/home/sean/venvs/multinet-3d/bin/python}"
+PY="${PY:-python}"
 LABEL="${1:?usage: $0 <label> <run_config.json>...}"; shift
 cd "$WT"
 got="$(PYTHONPATH="$WT" "$PY" -c 'import gridworld; print(gridworld.__file__)')"
