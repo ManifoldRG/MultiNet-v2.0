@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import isfinite
 from pathlib import Path
 
 from gridworld.baselines import PlannedPath, plan_bfs_path, plan_greedy_path
@@ -100,16 +101,15 @@ def compute_12d_score(
     if bfs_path is None:
         bfs_path = plan_bfs_path(spec)
 
-    # Re-solves the maze after every irreversible step. The result changes the
-    # static score by at most 1 and the model run does not read it.
-    # print(f"scoring {spec.task_id}: fragility", flush=True)
-    # fragility = task_validator.compute_fragility()
-    # print(
-    #     f"scoring {spec.task_id}: fragility min_steps_to_break {fragility.min_steps_to_break}",
-    #     flush=True,
-    # )
-    # fragility_value = 0.0 if fragility.min_steps_to_break == -1 else 1.0 / fragility.min_steps_to_break
-    fragility_value = 0.0
+    # Skip disappear/shut timer mazes only; the re-solves explode there.
+    r = spec.rules
+    if isfinite(r.disappear_after) or isfinite(r.shut_after) or isfinite(r.door_shut_after):
+        fragility_value = 0.0
+    else:
+        fragility = task_validator.compute_fragility()
+        fragility_value = (
+            0.0 if fragility.min_steps_to_break == -1 else 1.0 / fragility.min_steps_to_break
+        )
 
     width, height = spec.maze.dimensions
     grid_size = float(width * height)
@@ -188,9 +188,10 @@ def compute_static_score_artifact(
     distractor_safety_violations: list[str] = []
     chain_ordering_valid = True
     if schema_valid:
-        # Each mechanism is deleted and the maze is solved again. The model
-        # run does not read this list; it only lands in the static artifact.
-        # mechanism_necessity_violations = task_validator.validate_mechanism_necessity()
+        # Each mechanism is deleted and the maze is solved again. Skip timer mazes only.
+        r = spec.rules
+        if not (isfinite(r.disappear_after) or isfinite(r.shut_after) or isfinite(r.door_shut_after)):
+            mechanism_necessity_violations = task_validator.validate_mechanism_necessity()
         distractor_safety_violations = task_validator.validate_distractor_safety(
             base_beatable=is_beatable
         )

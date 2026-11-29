@@ -110,10 +110,8 @@ class Mujoco3DBackend(AbstractGridBackend):
             frozenset(doors.items()),
             rotators,
             freeze,
-            # Disappeared floor and the phase clock also change the picture: without
-            # them a no-op step (bump, PICKUP/TOGGLE on nothing) reused a stale frame.
-            frozenset(tuple(int(c) for c in cell) for cell in (getattr(state, "sealed", ()) or ())),
-            int(getattr(state, "rule_tick", 0) or 0),
+            frozenset(tuple(int(c) for c in cell) for cell in state.sealed),
+            int(state.rule_tick),
             self._camera,
             self._tilt,
         )

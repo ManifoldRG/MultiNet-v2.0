@@ -174,8 +174,9 @@ def _walled_goal_scene(with_portal: bool):
 
 @pytest.mark.parametrize("with_portal,recovers", [(True, True), (False, False)])
 def test_death_portal_recovers_flag(with_portal, recovers):
+    """Both rules, asked for explicitly; the default is r3_mazes' (portal recovers)."""
     from gridworld.task_spec import TaskSpecification
-    from gridworld.world_model import TaskPlanningContext, goal_still_reachable
+    from gridworld.world_model import DEATH_PORTAL_RECOVERS_DEFAULT, TaskPlanningContext, goal_still_reachable
     from gridworld.backends.minigrid_backend import MiniGridBackend
 
     spec = TaskSpecification.from_dict(_walled_goal_scene(with_portal))
@@ -185,8 +186,10 @@ def test_death_portal_recovers_flag(with_portal, recovers):
     env = be.env.unwrapped if hasattr(be.env, "unwrapped") else be.env
     ctx = env._planning_context()
     state = env._read_planner_state(ctx)
-    assert goal_still_reachable(ctx, state) is False  # the R3 rule: stuck either way
+    assert DEATH_PORTAL_RECOVERS_DEFAULT is True
+    assert goal_still_reachable(ctx, state, death_portal_recovers=False) is False  # the R3 rule: stuck either way
     assert goal_still_reachable(ctx, state, death_portal_recovers=True) is recovers
+    assert goal_still_reachable(ctx, state) is recovers  # the default
 
 
 def test_claude_spend_log(monkeypatch, tmp_path):

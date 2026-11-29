@@ -37,7 +37,7 @@ def check(episode_path: str) -> dict | None:
     ctx = env._planning_context()
     state = env._read_planner_state(ctx)
     return {"episode": episode_path, "steps": len(steps), "position": list(state.agent_pos),
-            "r3_rule_stuck": not goal_still_reachable(ctx, state),
+            "r3_rule_stuck": not goal_still_reachable(ctx, state, death_portal_recovers=False),
             "recoverable_rule_continues": goal_still_reachable(ctx, state, death_portal_recovers=True)}
 
 
