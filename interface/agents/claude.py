@@ -450,6 +450,13 @@ class ClaudeAnthropicConfig:
     # passed. A retry after a timeout or dropped connection also reserves one
     # worst-case call, since the provider may have billed the lost attempt.
     spend_cap_usd: Optional[float] = None
+    # In-flight monitoring (smoke runs): append one JSON line per call to this
+    # file (spend, tokens, latency, retries) as each call returns; default from
+    # $MULTINET_SPEND_LOG. While the pause file exists (default from
+    # $MULTINET_PAUSE_FILE) the agent waits before its next call, so an episode
+    # can be paused without losing its state.
+    spend_log_path: Optional[str] = None
+    pause_file: Optional[str] = None
 
 
 @dataclass
@@ -462,8 +469,12 @@ class ClaudeAnthropicAgent:
     last_thinking: Optional[str] = field(default=None, init=False)
     _batch_rounds: int = field(default=0, init=False)
     _last_input_tokens: int = field(default=0, init=False)
+    _calls: int = field(default=0, init=False)
+    _own_usd: float = field(default=0.0, init=False)
 
     def __post_init__(self) -> None:
+        self.config.spend_log_path = self.config.spend_log_path or os.environ.get("MULTINET_SPEND_LOG") or None
+        self.config.pause_file = self.config.pause_file or os.environ.get("MULTINET_PAUSE_FILE") or None
         _cache_control(self.config.cache_ttl)
         _cache_control(self.config.batch_cache_ttl)
         # Only the 5m TTL is worth a construction-time warning: the fix is to switch
@@ -504,7 +515,30 @@ class ClaudeAnthropicAgent:
             self.config.model, next_input_estimate(self._last_input_tokens), self.config.max_tokens, write
         )
 
+    def _wait_while_paused(self, poll_s: float = 30.0) -> None:
+        pause = self.config.pause_file
+        if not pause or not os.path.exists(pause):
+            return
+        logger.warning("Claude agent paused by %s; waiting before the next call", pause)
+        while os.path.exists(pause):
+            time.sleep(poll_s)
+        logger.warning("Claude agent resumed (%s removed)", pause)
+
+    def _log_call(self, usage: Dict[str, int], usd: float, reserved: float, latency: float, reply: Reply) -> None:
+        path = self.config.spend_log_path
+        if not path:
+            return
+        row = {"t": round(time.time(), 1), "call": self._calls, "usd": round(usd, 5),
+               "own_usd": round(self._own_usd, 4), "ledger_usd": round(CLAUDE_SPEND.usd, 4),
+               "reserved_for_retries_usd": round(reserved, 4), "input_tokens": usage.get("input_tokens"),
+               "cache_read": usage.get("cache_read_input_tokens"), "cache_write": usage.get("cache_creation_input_tokens"),
+               "output_tokens": usage.get("output_tokens"), "latency_s": round(latency, 1),
+               "http_retries": (reply.meta or {}).get("http_retries", []), "stop_reason": reply.stop_reason}
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
+
     def generate(self, messages: List[dict]) -> Reply:
+        self._wait_while_paused()
         cap = self.config.spend_cap_usd
         reserve = self.worst_next_call_usd() if cap is not None else 0.0
         if cap is not None and CLAUDE_SPEND.usd + reserve > cap:
@@ -513,11 +547,15 @@ class ClaudeAnthropicAgent:
                 f"worst case of the next call ${reserve:.2f} would pass it; refusing request."
             )
 
+        reserved = [0.0]
+
         def _on_retry(exc: BaseException, attempt: int) -> None:
             # The lost attempt may still be billed: hold a worst-case call for it.
             if cap is not None and may_have_billed(exc):
                 CLAUDE_SPEND.add(reserve)
+                reserved[0] += reserve
 
+        t0 = time.time()
         system, turns = self._prepared(messages, ttl=self.config.cache_ttl)
         reply = _post_messages(
             self.api_key,
@@ -534,8 +572,12 @@ class ClaudeAnthropicAgent:
         )
         usage = getattr(reply, "usage", None) or {}
         self._last_input_tokens = int(usage.get("input_tokens") or 0) or self._last_input_tokens
+        usd = claude_usage_usd(self.config.model, usage) if self.config.model in CLAUDE_PRICES else 0.0
+        self._calls += 1
+        self._own_usd += usd + reserved[0]
         if cap is not None:
-            CLAUDE_SPEND.add(claude_usage_usd(self.config.model, usage))
+            CLAUDE_SPEND.add(usd)
+        self._log_call(usage, usd, reserved[0], time.time() - t0, reply)
         return reply
 
     def _prepared(

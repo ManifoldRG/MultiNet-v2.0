@@ -187,3 +187,38 @@ def test_death_portal_recovers_flag(with_portal, recovers):
     state = env._read_planner_state(ctx)
     assert goal_still_reachable(ctx, state) is False  # the R3 rule: stuck either way
     assert goal_still_reachable(ctx, state, death_portal_recovers=True) is recovers
+
+
+def test_claude_spend_log(monkeypatch, tmp_path):
+    claude_mod.CLAUDE_SPEND.reset()
+    monkeypatch.setattr(claude_mod, "_post_messages", lambda *a, on_retry=None, **k: Reply(
+        text="FINAL_OUTPUT: TURN_LEFT", usage={"input_tokens": 1000, "output_tokens": 500}, stop_reason="end_turn"))
+    log, pause = tmp_path / "spend.jsonl", tmp_path / "PAUSE"
+    monkeypatch.setenv("MULTINET_SPEND_LOG", str(log))
+    monkeypatch.setenv("MULTINET_PAUSE_FILE", str(pause))
+    agent = claude_mod.ClaudeAnthropicAgent(
+        config=claude_mod.ClaudeAnthropicConfig(model="claude-fable-5-2", max_tokens=1000, spend_cap_usd=5.0), api_key="x")
+    agent.generate([{"role": "user", "content": "hi"}])
+    rows = [json.loads(l) for l in log.read_text().splitlines()]
+    assert rows[0]["call"] == 1 and rows[0]["output_tokens"] == 500
+    assert rows[0]["usd"] == pytest.approx((1000 * 8 + 500 * 40) / 1e6)
+    assert not pause.exists()  # no pause file: the call went straight through
+    claude_mod.CLAUDE_SPEND.reset()
+
+
+def test_claude_pause_blocks_until_removed(tmp_path):
+    import threading
+    import time as _time
+
+    pause = tmp_path / "PAUSE"
+    pause.write_text("")
+    agent = claude_mod.ClaudeAnthropicAgent(
+        config=claude_mod.ClaudeAnthropicConfig(model="claude-fable-5-2", pause_file=str(pause)), api_key="x")
+    done = threading.Event()
+    t = threading.Thread(target=lambda: (agent._wait_while_paused(poll_s=0.01), done.set()))
+    t.start()
+    _time.sleep(0.1)
+    assert not done.is_set()
+    pause.unlink()
+    t.join(timeout=2)
+    assert done.is_set()

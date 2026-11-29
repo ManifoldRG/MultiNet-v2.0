@@ -20,10 +20,9 @@ MAZES = {
 }  # set B (2026-11-28): fewest solves in R3's text and 3D cells; 2D cells break the tie, then mechanisms
 # Per-episode hard caps (USD): about 300 steps at 1.3x the predecessor's output
 # per step, plus the agent's one-worst-call reserve (estimate_frontier_smoke_cost.py).
-# Approved 2026-11-28 (Sean, reduced smoke, total cap $525): Fable 5.2 in the text
-# view only; GPT-6.2 Astra in all three views. Fable 2D/3D are NOT approved, so no
-# config is written for them.
-CAPS = {"fable52": {"nl": 85}, "astra62": {"nl": 10, "2d": 40, "3d": 40}}
+# Approved: 2026-11-28 the text view for both models and GPT-6.2 Astra 2D/3D ($525);
+# 2026-11-29 Fable 5.2 2D/3D at option C caps ($170 / $225 per episode, $1,185).
+CAPS = {"fable52": {"nl": 85, "2d": 170, "3d": 225}, "astra62": {"nl": 10, "2d": 40, "3d": 40}}
 
 
 def model_entry(model: str, arm: str, task_id: str) -> dict:

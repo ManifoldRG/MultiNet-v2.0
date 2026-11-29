@@ -3,14 +3,17 @@
 # PAID: run only with Sean's approval of the whole smoke.
 #
 #   set -a; . <main checkout>/.env; set +a
-#   scripts/launch_frontier_smoke.sh all|text|images [--dry-run]
+#   scripts/launch_frontier_smoke.sh all|text|images|fable_images [--dry-run]
 #
 # Stages, as approved 2026-11-28 (total cap $525; set B mazes: mix_all,
 # mix_commitment, irreversible_planning_exclusive_disappear_gates):
 #   text    text view, 3 mazes x Fable 5.2 and GPT-6.2 Astra (6 episodes)   caps 3 x ($85 + $10) = $285
 #   images  2D and 3D, 3 mazes x GPT-6.2 Astra ONLY (6 episodes)            caps 6 x $40 = $240
-# Fable 5.2 2D/3D episodes are NOT approved: the image stage lists none, the
-# guard below refuses any, and no config exists for them.
+#   fable_images  2D and 3D, 3 mazes x Fable 5.2 (6 episodes), approved 2026-11-29
+#                 at option C caps: 3 x ($170 + $225) = $1,185
+# Only the 18 episodes in APPROVED below can start: the guard refuses any other.
+# Each Fable/Claude process writes a per-call spend log (<episode>.spend.jsonl)
+# as calls return, and waits before its next call while <stage dir>/PAUSE exists.
 #   all     text, then a health check, then images. The check stops before the
 #           image stage if any text episode ended in an agent error, or any call
 #           was refused or truncated.
@@ -23,19 +26,23 @@
 set -euo pipefail
 WT="$(cd "$(dirname "$0")/.." && pwd)"
 PY="${PY:-/home/sean/venvs/multinet-3d/bin/python}"
-RUNG="${1:?usage: $0 all|text|images [--dry-run]}"
+RUNG="${1:?usage: $0 all|text|images|fable_images [--dry-run]}"
 DRY="${2:-}"
 
 MAZES="mix_all mix_commitment irreversible_planning_exclusive_disappear_gates"
+# Every episode approved for this smoke (arm:model:maze). Nothing else may start.
+APPROVED=" "
+for z in $MAZES; do
+  APPROVED+="nl:fable52:$z nl:astra62:$z 2d:astra62:$z 3d:astra62:$z 2d:fable52:$z 3d:fable52:$z "
+done
 episodes() {
-  local arms
+  local arms models
   case "$1" in
-    text) arms="nl" ;;
-    images) arms="2d 3d" ;;
+    text) arms="nl"; models="fable52 astra62" ;;
+    images) arms="2d 3d"; models="astra62" ;;
+    fable_images) arms="2d 3d"; models="fable52" ;;
     *) echo "unknown stage $1" >&2; exit 2 ;;
   esac
-  local models="fable52 astra62"
-  [[ "$1" == images ]] && models="astra62"   # Fable 2D/3D not approved
   for a in $arms; do for m in $models; do for z in $MAZES; do printf '%s ' "$a:$m:$z"; done; done; done
 }
 if [[ "$RUNG" == all ]]; then
@@ -70,8 +77,8 @@ echo "rung $RUNG at $SHA -> $OUT"
 pids=()
 for ep in $(episodes "$RUNG"); do
   IFS=: read -r arm model maze <<<"$ep"
-  if [[ "$model" == fable52 && "$arm" != nl ]]; then
-    echo "REFUSED: Fable 5.2 $arm episodes are not approved for this smoke" >&2; exit 4
+  if [[ "$APPROVED" != *" $ep "* ]]; then
+    echo "REFUSED: $ep is not an approved episode for this smoke" >&2; exit 4
   fi
   cfg="gridworld/fixtures/r3_frontier_smoke/run_config.$arm.$model.$maze.json"
   [[ -f "$cfg" ]] || { echo "missing $cfg" >&2; exit 1; }
@@ -81,7 +88,8 @@ for ep in $(episodes "$RUNG"); do
   if [[ "$DRY" == --dry-run ]]; then
     printf '%q ' "${cmd[@]}"; echo
   else
-    "${cmd[@]}" > "$OUT/$arm.$model.$maze.log" 2>&1 &
+    MULTINET_SPEND_LOG="$WT/$OUT/$arm.$model.$maze.spend.jsonl" MULTINET_PAUSE_FILE="$WT/$OUT/PAUSE" \
+      "${cmd[@]}" > "$OUT/$arm.$model.$maze.log" 2>&1 &
     pids+=("$!")
     echo "started $arm $model $maze (pid $!)"
   fi
