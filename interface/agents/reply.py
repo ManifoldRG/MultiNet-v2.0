@@ -22,6 +22,10 @@ class Reply:
     # Provider value verbatim, or "batch_errored"/"batch_expired"/"batch_canceled".
     stop_reason: Optional[str] = None
     token_truncated: bool = False
+    # Provider facts about the call that are not token counts, e.g. the served
+    # service tier, inference geography, resolved model, HTTP retries. Recorded
+    # on the query as ``api_meta`` so a bill can be reconciled call by call.
+    meta: Optional[Dict[str, object]] = None
 
 
 def detect_token_truncated(

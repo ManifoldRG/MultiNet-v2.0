@@ -1,0 +1,32 @@
+{
+  "description": "Shortened R3 no-switch variants (probe, 2026-11-25): pre-decision corridor cuts only. Built by scripts/build_r3_noswitch_short.py.",
+  "tasks": [
+    {
+      "task_id": "25x25_dense_kr_sg_kb_irreversible_exclusive_key_0_noswitch_short",
+      "level": "M12",
+      "factors": [
+        "irreversible_exclusive_key"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/short/25x25_dense_kr_sg_kb_irreversible_exclusive_key_0_noswitch_short.json",
+      "variant_of": "25x25_dense_kr_sg_kb_irreversible_exclusive_key_0_noswitch"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_planning_drop_0_noswitch_short",
+      "level": "M12",
+      "factors": [
+        "planning_drop"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/short/25x25_dense_kr_sg_kb_planning_drop_0_noswitch_short.json",
+      "variant_of": "25x25_dense_kr_sg_kb_planning_drop_0_noswitch"
+    },
+    {
+      "task_id": "25x25_dense_kr_sg_kb_planning_portal_chain_0_noswitch_short",
+      "level": "M12",
+      "factors": [
+        "planning_portal_chain"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/short/25x25_dense_kr_sg_kb_planning_portal_chain_0_noswitch_short.json",
+      "variant_of": "25x25_dense_kr_sg_kb_planning_portal_chain_0_noswitch"
+    }
+  ]
+}

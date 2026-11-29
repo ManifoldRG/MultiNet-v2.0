@@ -74,7 +74,7 @@ def is_infra_kill(end_reason: object) -> bool:
     )
 
 
-def build_checkpoint_payload(episode: dict) -> dict:
+def build_checkpoint_payload(episode: dict, *, allow_probe_budget: bool = False) -> dict:
     """A synthetic query-boundary checkpoint equivalent to what the as-run
     process would have saved just before the infra failure killed it, with the
     terminal status cleared so the episode continues as if the lost query were
@@ -83,7 +83,9 @@ def build_checkpoint_payload(episode: dict) -> dict:
     query_records = [r for r in transcript if r.get("kind") == "query"]
     step_records = [r for r in transcript if r.get("kind") == "step"]
     end_reason = episode.get("end_reason")
-    if not is_infra_kill(end_reason):
+    # A probe's hidden step budget is an experimenter stop, not a model outcome:
+    # it may be extended, but only when asked for explicitly (--extend-probe-budget).
+    if not (is_infra_kill(end_reason) or (allow_probe_budget and end_reason == "probe_budget")):
         raise SystemExit(
             f"archive end_reason={end_reason!r} is not an infra-kill this driver "
             f"knows how to clear (expected one of {sorted(ARCHIVED_END_REASONS_TO_CLEAR)} "
@@ -241,6 +243,14 @@ def build_live_agent(model_cfg: dict, *, timeout: float | None = None,
         cfg["spend_cap_usd"] = float(spend_cap_usd)
         allowed = set(OpenAIConfig.__dataclass_fields__)
         return OpenAIAgent(config=OpenAIConfig(**{k: v for k, v in cfg.items() if k in allowed}))
+    if provider == "claude":
+        from interface.agents.claude import ClaudeAnthropicAgent, ClaudeAnthropicConfig
+
+        if spend_cap_usd is None:
+            raise SystemExit("--spend-cap-usd is required to resume a Claude episode (per-process ledger)")
+        cfg["spend_cap_usd"] = float(spend_cap_usd)
+        allowed = set(ClaudeAnthropicConfig.__dataclass_fields__)
+        return ClaudeAnthropicAgent(config=ClaudeAnthropicConfig(**{k: v for k, v in cfg.items() if k in allowed}))
     if provider == "kimi":
         from interface.agents.kimi_k26 import KimiK26Agent, KimiK26Config
 
@@ -289,6 +299,92 @@ class _ScriptedAgent:
         )
 
 
+def mismatched_state_keys(replayed: dict, archived: dict) -> list:
+    """Keys whose values differ, comparing set-valued fields (collected keys,
+    open doors, ...) without regard to order, as the per-step replay check does."""
+    from interface.episode_checkpoint import _canonical_state
+
+    a, b = _canonical_state(replayed), _canonical_state(archived)
+    return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+
+
+def states_match(replayed: dict, archived: dict) -> bool:
+    return not mismatched_state_keys(replayed, archived)
+
+
+STUCK_RULES = {"r3": False, "portal-recovers": True}
+
+
+def resolve_stuck_rule(exp_cfg: dict, stuck_rule: str | None) -> dict:
+    """The archived run's stuck rule (ExperimentConfig.death_portal_recovers), never a guess.
+
+    An archive whose config names the rule keeps it (``--stuck-rule`` may only
+    repeat it). One that does not was made before the rule was configurable or
+    ran on the default, so ``--stuck-rule`` is required: ``r3`` for R3, its probes
+    and the frontier smoke (death portals are walls), ``portal-recovers`` for runs
+    on r3_mazes' default.
+    """
+    exp_cfg = dict(exp_cfg)
+    recorded = exp_cfg.get("death_portal_recovers")
+    if recorded is None:
+        if stuck_rule is None:
+            raise SystemExit("the archive's experiment_config does not name a stuck rule: pass --stuck-rule r3 "
+                             "(R3, its probes, the frontier smoke) or --stuck-rule portal-recovers")
+        exp_cfg["death_portal_recovers"] = STUCK_RULES[stuck_rule]
+    elif stuck_rule is not None and STUCK_RULES[stuck_rule] != recorded:
+        raise SystemExit(f"--stuck-rule {stuck_rule} contradicts the archive's death_portal_recovers={recorded}")
+    return exp_cfg
+
+
+# A 7x5 room whose goal sits behind a locked red door with its only key behind it;
+# a death portal is the one other reachable cell. The R3 rule calls this stuck,
+# r3_mazes' default does not, so it tells which rule a runtime applies.
+_STUCK_RULE_PROBE_SCENE = {
+    "task_id": "stuck_rule_probe", "version": "2.0", "seed": 0, "difficulty_tier": 1, "description": "t",
+    "maze": {"dimensions": [7, 5],
+             "walls": [[x, y] for x in range(7) for y in range(5) if x in (0, 6) or y in (0, 4)] + [[4, 1], [4, 3]],
+             "start": [1, 2], "goal": [5, 2]},
+    "mechanisms": {"keys": [{"id": "kR", "position": [5, 3], "color": "red"}],
+                   "doors": [{"id": "DR", "position": [4, 2], "color": "red", "requires_key": "red",
+                              "initial_state": "locked"}],
+                   "switches": [], "gates": [], "blocks": [], "teleporters": [], "hazards": [], "rotating_tiles": [],
+                   "rotating_initial_directions": [], "frozen_tiles": [], "freeze_steps": 5,
+                   "death_portals": [[2, 3]], "phased_patches": []},
+    "rules": {"key_consumption": True}, "goal": {"type": "reach_position", "target": [5, 2]}, "max_steps": 50,
+}
+
+
+def _as_run_default_stuck_rule() -> bool:
+    """True if the imported (as-run) runtime counts a reachable death portal as recovery by default."""
+    from gridworld.backends.minigrid_backend import MiniGridBackend
+    from gridworld.task_spec import TaskSpecification
+    from gridworld.world_model import goal_still_reachable
+
+    be = MiniGridBackend(render_mode="rgb_array")
+    be.configure(TaskSpecification.from_dict(_STUCK_RULE_PROBE_SCENE))
+    be.reset(seed=0)
+    env = be.env.unwrapped if hasattr(be.env, "unwrapped") else be.env
+    ctx = env._planning_context()
+    return bool(goal_still_reachable(ctx, env._read_planner_state(ctx)))
+
+
+def fit_stuck_rule_to_as_run_code(exp_cfg: dict) -> dict:
+    """Hand the rule to as-run code that takes it; older code has a fixed rule, which must match."""
+    from dataclasses import fields
+
+    from interface.config import ExperimentConfig
+
+    if "death_portal_recovers" in {f.name for f in fields(ExperimentConfig)}:
+        return exp_cfg
+    exp_cfg = dict(exp_cfg)
+    wanted = exp_cfg.pop("death_portal_recovers")
+    applied = _as_run_default_stuck_rule()
+    if applied != wanted:
+        raise SystemExit(f"refusing to resume: the as-run code's fixed stuck rule is death_portal_recovers={applied}, "
+                         f"but the archive needs {wanted}")
+    return exp_cfg
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--archive-dir", required=True, type=Path,
@@ -310,6 +406,14 @@ def main() -> int:
                     help="hard spend cap for THIS process; required for OpenAI agents. "
                          "Their ledger is per process and starts at $0, so pass this "
                          "resume's share of the remaining budget, not the archived cap.")
+    ap.add_argument("--extend-probe-budget", type=int, default=None,
+                    help="continue an episode that ended on its hidden probe_step_budget, with this "
+                         "new TOTAL step budget (still hidden from the model)")
+    ap.add_argument("--stop-on-doors", default=None,
+                    help="comma-separated door ids: end the continued episode (end_reason probe_decision) once any is open")
+    ap.add_argument("--stuck-rule", choices=sorted(STUCK_RULES), default=None,
+                    help="required when the archive's config does not name the stuck rule: r3 (death portals "
+                         "are walls; R3, its probes, the frontier smoke) or portal-recovers (r3_mazes' default)")
     ap.add_argument("--agent", default=None,
                     help="override: scripted:<ACTION> emits that action for 2 "
                          "queries then stops (no API key / spend)")
@@ -341,7 +445,16 @@ def main() -> int:
     # Everything derives from the archive: experiment config (incl. stall K and
     # parse-retry caps) from run_inputs, the task (incl. the runtime-capped
     # max_steps) from the embedded task_spec.
-    config = ExperimentConfig.from_dict(run_inputs["experiment_config"])
+    exp_cfg = fit_stuck_rule_to_as_run_code(resolve_stuck_rule(run_inputs["experiment_config"], args.stuck_rule))
+    if args.extend_probe_budget is not None:
+        if episode.get("end_reason") != "probe_budget":
+            raise SystemExit("--extend-probe-budget is only for episodes that ended on probe_budget")
+        if args.extend_probe_budget <= int(episode.get("steps_used") or 0):
+            raise SystemExit("--extend-probe-budget must exceed the steps already used")
+        exp_cfg["probe_step_budget"] = int(args.extend_probe_budget)
+    if args.stop_on_doors:
+        exp_cfg["probe_stop_on_doors"] = [d.strip() for d in args.stop_on_doors.split(",") if d.strip()]
+    config = ExperimentConfig.from_dict(exp_cfg)
     task_spec = TaskSpecification.from_dict(episode["task_spec"])
     if render is None:
         backend, label = MiniGridBackend(render_mode="rgb_array"), "minigrid"
@@ -365,7 +478,7 @@ def main() -> int:
     backend.configure(task_spec)
     runner = build_runner(config, backend, task_spec)
 
-    payload = build_checkpoint_payload(episode)
+    payload = build_checkpoint_payload(episode, allow_probe_budget=args.extend_probe_budget is not None)
     with tempfile.TemporaryDirectory(prefix="resume_ckpt_") as tmp:
         ckpt_path = Path(tmp) / "checkpoint.json"
         ckpt_path.write_text(json.dumps(payload), encoding="utf-8")
@@ -384,11 +497,8 @@ def main() -> int:
     step_records = [r for r in episode["transcript"] if r.get("kind") == "step"]
     replayed_final = _json_safe(state_snapshot(stepper.state))
     archived_final = episode["final_state"]
-    final_matches = replayed_final == archived_final
-    mismatched_keys = [
-        k for k in set(archived_final) | set(replayed_final)
-        if archived_final.get(k) != replayed_final.get(k)
-    ]
+    final_matches = states_match(replayed_final, archived_final)
+    mismatched_keys = mismatched_state_keys(replayed_final, archived_final)
 
     report = {
         "steps_replayed": stepper.step_index,

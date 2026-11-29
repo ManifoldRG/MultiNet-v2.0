@@ -29,6 +29,7 @@ from .world_model import (
     TaskPlanningContext,
     apply,
     classify_mechanic,
+    DEATH_PORTAL_RECOVERS_DEFAULT,
     goal_still_reachable,
     successors,
 )
@@ -330,6 +331,8 @@ class CustomMiniGridEnv(MiniGridEnv):
         self._custom_mission_text = mission_text  # Store our custom mission text
         self.task_spec = task_spec
         self.drop_available = drop_available
+        # Stuck rule; MiniGridBackend sets it from the run's ExperimentConfig.
+        self.death_portal_recovers = DEATH_PORTAL_RECOVERS_DEFAULT
         self._planning_ctx: TaskPlanningContext | None = None
 
         # Mechanism tracking
@@ -780,7 +783,7 @@ class CustomMiniGridEnv(MiniGridEnv):
             if mechanic is not None:
                 info["mechanic"] = mechanic
 
-        stuck = not goal_still_reachable(ctx, after)
+        stuck = not goal_still_reachable(ctx, after, death_portal_recovers=self.death_portal_recovers)
         if stuck:
             info["stuck"] = True
 

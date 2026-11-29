@@ -1,0 +1,37 @@
+{
+  "description": "R3 frontier smoke: astra62 on mix_all, NL. R3 cell unchanged (copied from run_config.r3_nl.json); one episode, hard cap $10 incl. the one-worst-call reserve.",
+  "manifest": "gridworld/fixtures/manifest.r3.json",
+  "experiment_config": {
+    "prompting": "minimal",
+    "observation": "text_only",
+    "context_window": "full",
+    "chat_history": "stateless",
+    "in_context_learning": "zero_shot",
+    "action_space": "egocentric",
+    "querying": "step_by_step",
+    "progress_stall_k": 30,
+    "prompt_cache": true,
+    "death_portal_recovers": false
+  },
+  "models": {
+    "astra62": {
+      "provider": "openai",
+      "model": "gpt-6.2-astra",
+      "reasoning_effort": "xhigh",
+      "image_detail": "high",
+      "timeout": 1800,
+      "max_attempts": 30,
+      "max_tokens": 64000,
+      "enable_prompt_cache": true,
+      "group": "astra62-smoke",
+      "worker_count": 1,
+      "worker_role": "worker",
+      "worker_concurrency": 1,
+      "max_in_flight": 1,
+      "tasks": [
+        "25x25_dense_kr_sg_kb_mix_all_0"
+      ],
+      "spend_cap_usd": 10
+    }
+  }
+}

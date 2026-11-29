@@ -155,6 +155,21 @@ def _load_parts(transcript: list[dict], parts: Path) -> None:
         rec["_checkpoint_part"] = (parts, ref["part"])
 
 
+# State fields serialized from Python sets: their list order depends on the
+# process's hash seed, so replay verification compares them as sets.
+_SET_FIELDS = ("collected_keys", "open_doors", "active_switches", "open_gates", "sealed",
+               "shut_switches", "used_switches", "shut_doors")
+
+
+def _canonical_state(snap: dict) -> dict:
+    out = dict(snap)
+    for k in _SET_FIELDS:
+        v = out.get(k)
+        if isinstance(v, list) and all(isinstance(x, (str, int)) for x in v):
+            out[k] = sorted(v, key=str)
+    return out
+
+
 def resume_stepper(path: str | Path, *, runner) -> EpisodeStepper:
     """Rebuild an ``EpisodeStepper`` from a checkpoint via deterministic replay.
 
@@ -241,7 +256,7 @@ def resume_stepper(path: str | Path, *, runner) -> EpisodeStepper:
                 f"{list(agent_row_col(state))} but record has "
                 f"{rec['position_after_row_col']}"
             )
-        if _json_safe(state_snapshot(state)) != rec["state_after"]:
+        if _canonical_state(_json_safe(state_snapshot(state))) != _canonical_state(rec["state_after"]):
             raise ValueError(
                 "corrupted or stale checkpoint: replayed step "
                 f"{rec.get('step_index')} ({action!r}) diverged from recorded "
