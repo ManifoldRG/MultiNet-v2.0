@@ -1,0 +1,2463 @@
+{
+  "description": "Mechanics-15 play catalog for the MultiNet web demo. Keys under modalities are play observation modes.",
+  "models": [
+    {
+      "id": "claude-opus-5-5",
+      "display": "Opus 5.5"
+    },
+    {
+      "id": "kimi-k3",
+      "display": "Kimi K3"
+    },
+    {
+      "id": "gpt-6-astra",
+      "display": "Astra"
+    }
+  ],
+  "tasks": {
+    "mech15_M7_18x18_dense_kr_sg_kb_portals_0": {
+      "optimal_steps": 90,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M7",
+      "maze_category": "M7",
+      "new_mechanisms": [
+        "portals"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M7_18x18_dense_kr_sg_kb_death_0": {
+      "optimal_steps": 121,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M7",
+      "maze_category": "M7",
+      "new_mechanisms": [
+        "death"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M7_18x18_dense_kr_sg_kb_rotating_0": {
+      "optimal_steps": 128,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M7",
+      "maze_category": "M7",
+      "new_mechanisms": [
+        "rotating"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M7_18x18_dense_kr_sg_kb_frozen_0": {
+      "optimal_steps": 131,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M7",
+      "maze_category": "M7",
+      "new_mechanisms": [
+        "frozen"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M8_18x18_dense_kr_sg_kb_portals_rotating_0": {
+      "optimal_steps": 49,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M8",
+      "maze_category": "M8",
+      "new_mechanisms": [
+        "portals",
+        "rotating"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M8_18x18_dense_kr_sg_kb_portals_death_0": {
+      "optimal_steps": 77,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M8",
+      "maze_category": "M8",
+      "new_mechanisms": [
+        "portals",
+        "death"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M8_18x18_dense_kr_sg_kb_death_rotating_0": {
+      "optimal_steps": 95,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M8",
+      "maze_category": "M8",
+      "new_mechanisms": [
+        "death",
+        "rotating"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M8_18x18_dense_kr_sg_kb_portals_frozen_0": {
+      "optimal_steps": 95,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M8",
+      "maze_category": "M8",
+      "new_mechanisms": [
+        "portals",
+        "frozen"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M8_18x18_dense_kr_sg_kb_frozen_rotating_0": {
+      "optimal_steps": 144,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M8",
+      "maze_category": "M8",
+      "new_mechanisms": [
+        "rotating",
+        "frozen"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M8_18x18_dense_kr_sg_kb_death_frozen_0": {
+      "optimal_steps": 161,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M8",
+      "maze_category": "M8",
+      "new_mechanisms": [
+        "death",
+        "frozen"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M9_18x18_dense_kr_sg_kb_portals_death_rotating_0": {
+      "optimal_steps": 63,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M9",
+      "maze_category": "M9",
+      "new_mechanisms": [
+        "portals",
+        "death",
+        "rotating"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M9_18x18_dense_kr_sg_kb_portals_rotating_frozen_0": {
+      "optimal_steps": 75,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M9",
+      "maze_category": "M9",
+      "new_mechanisms": [
+        "portals",
+        "rotating",
+        "frozen"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M9_18x18_dense_kr_sg_kb_portals_death_frozen_0": {
+      "optimal_steps": 81,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M9",
+      "maze_category": "M9",
+      "new_mechanisms": [
+        "portals",
+        "death",
+        "frozen"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M9_18x18_dense_kr_sg_kb_death_rotating_frozen_0": {
+      "optimal_steps": 147,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M9",
+      "maze_category": "M9",
+      "new_mechanisms": [
+        "death",
+        "rotating",
+        "frozen"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    },
+    "mech15_M10_18x18_dense_kr_sg_kb_portals_death_rotating_frozen_0": {
+      "optimal_steps": 75,
+      "grid_size": 18,
+      "topology": "dense",
+      "condition": "M10",
+      "maze_category": "M10",
+      "new_mechanisms": [
+        "portals",
+        "death",
+        "rotating",
+        "frozen"
+      ],
+      "chain_depth": 0,
+      "n_keys": 0,
+      "n_doors": 0,
+      "n_switches": 0,
+      "n_gates": 0,
+      "n_distractors": 0
+    }
+  },
+  "modalities": {
+    "2d": {
+      "mech15_M7_18x18_dense_kr_sg_kb_portals_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 150,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 148,
+          "optimal_steps": 90,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 91,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_death_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 147,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 98,
+          "optimal_steps": 121,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 134,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": false,
+          "steps": 124,
+          "optimal_steps": 128,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 152,
+          "optimal_steps": 128,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 168,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": false,
+          "steps": 133,
+          "optimal_steps": 131,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 157,
+          "optimal_steps": 131,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 191,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 113,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 147,
+          "optimal_steps": 49,
+          "outcome": "truncated",
+          "primary_class": "bfs_cap_kill",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 70,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_death_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 154,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 102,
+          "optimal_steps": 77,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 127,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_death_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 131,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 35,
+          "optimal_steps": 95,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 175,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 188,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 72,
+          "optimal_steps": 95,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 139,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_frozen_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": false,
+          "steps": 136,
+          "optimal_steps": 144,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 86,
+          "optimal_steps": 144,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 240,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_death_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 187,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 173,
+          "optimal_steps": 161,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": false,
+          "steps": 71,
+          "optimal_steps": 161,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_death_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": false,
+          "steps": 75,
+          "optimal_steps": 63,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 58,
+          "optimal_steps": 63,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 96,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 195,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 91,
+          "optimal_steps": 75,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": false,
+          "steps": 100,
+          "optimal_steps": 75,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_death_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 165,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 104,
+          "optimal_steps": 81,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 97,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_death_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 191,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 40,
+          "optimal_steps": 147,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": false,
+          "steps": 93,
+          "optimal_steps": 147,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M10_18x18_dense_kr_sg_kb_portals_death_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 87,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 106,
+          "optimal_steps": 75,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 85,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ]
+    },
+    "coords": {
+      "mech15_M7_18x18_dense_kr_sg_kb_portals_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 91,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 91,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 90,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_death_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 123,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 123,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 122,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 136,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 141,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 136,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 133,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 136,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 138,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 49,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 57,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 49,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_death_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 79,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 78,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 78,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_death_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 99,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 100,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 98,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 95,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 233,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 168,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_frozen_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 160,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 176,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 161,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_death_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 163,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 163,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 195,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_death_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 83,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 91,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 71,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 108,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 80,
+          "optimal_steps": 75,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 83,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_death_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 93,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 92,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 103,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_death_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 159,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 165,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 159,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M10_18x18_dense_kr_sg_kb_portals_death_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 99,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 100,
+          "optimal_steps": 75,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 100,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ]
+    },
+    "ascii": {
+      "mech15_M7_18x18_dense_kr_sg_kb_portals_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 91,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 99,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 91,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_death_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 123,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 123,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 122,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 132,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 133,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 136,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 133,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 135,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 132,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 53,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 54,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 49,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_death_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 79,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 78,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 79,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_death_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 117,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 100,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 100,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 95,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 97,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 145,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_frozen_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 157,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 156,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 156,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_death_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 163,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 164,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 163,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_death_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 87,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 92,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 72,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 83,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 79,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 84,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_death_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 93,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 117,
+          "optimal_steps": 81,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 143,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_death_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 165,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 159,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 163,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M10_18x18_dense_kr_sg_kb_portals_death_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 87,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 107,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 75,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ]
+    },
+    "json": {
+      "mech15_M7_18x18_dense_kr_sg_kb_portals_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 91,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 91,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 90,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_death_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 123,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 122,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 122,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 136,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 133,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 132,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 133,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 133,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 132,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 49,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 49,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 49,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_death_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 78,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 83,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 78,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_death_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 103,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 99,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 98,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 95,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 95,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 95,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_frozen_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 156,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 158,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 156,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_death_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 163,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 162,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 163,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_death_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 79,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 75,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 71,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 75,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 105,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 83,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_death_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 92,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 102,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 81,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_death_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 166,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 160,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 151,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M10_18x18_dense_kr_sg_kb_portals_death_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 79,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": true,
+          "steps": 100,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 75,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ]
+    },
+    "3d": {
+      "mech15_M7_18x18_dense_kr_sg_kb_portals_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 92,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 79,
+          "optimal_steps": 90,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 91,
+          "optimal_steps": 90,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_death_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 167,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 70,
+          "optimal_steps": 121,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 122,
+          "optimal_steps": 121,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 180,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 47,
+          "optimal_steps": 128,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 136,
+          "optimal_steps": 128,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M7_18x18_dense_kr_sg_kb_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 179,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 58,
+          "optimal_steps": 131,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 133,
+          "optimal_steps": 131,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 61,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 54,
+          "optimal_steps": 49,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 49,
+          "optimal_steps": 49,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_death_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 228,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 106,
+          "optimal_steps": 77,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 78,
+          "optimal_steps": 77,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_death_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 141,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 80,
+          "optimal_steps": 95,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 98,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_portals_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 95,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 64,
+          "optimal_steps": 95,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 98,
+          "optimal_steps": 95,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_frozen_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 198,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 151,
+          "optimal_steps": 144,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 156,
+          "optimal_steps": 144,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M8_18x18_dense_kr_sg_kb_death_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 189,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 67,
+          "optimal_steps": 161,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 162,
+          "optimal_steps": 161,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_death_rotating_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 123,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 51,
+          "optimal_steps": 63,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 79,
+          "optimal_steps": 63,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 131,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 53,
+          "optimal_steps": 75,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 91,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_portals_death_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 131,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 59,
+          "optimal_steps": 81,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 92,
+          "optimal_steps": 81,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M9_18x18_dense_kr_sg_kb_death_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 201,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 47,
+          "optimal_steps": 147,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 159,
+          "optimal_steps": 147,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ],
+      "mech15_M10_18x18_dense_kr_sg_kb_portals_death_rotating_frozen_0": [
+        {
+          "model": "claude-opus-5-5",
+          "success": true,
+          "steps": 91,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        },
+        {
+          "model": "kimi-k3",
+          "success": false,
+          "steps": 53,
+          "optimal_steps": 75,
+          "outcome": "stalled",
+          "primary_class": "late_stall",
+          "stall_subclass": ""
+        },
+        {
+          "model": "gpt-6-astra",
+          "success": true,
+          "steps": 143,
+          "optimal_steps": 75,
+          "outcome": "solved",
+          "primary_class": "solved",
+          "stall_subclass": ""
+        }
+      ]
+    }
+  }
+}

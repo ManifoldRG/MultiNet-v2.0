@@ -43,8 +43,8 @@ except ImportError:
 from demo.session import MiniGridPlaySession, ProgressEvent, SETTINGS_AXES
 from demo.sounds import DemoSounds, sfx_for_dispatch
 from demo.fx import DemoFx, TurnAnimation
-from demo.compare import R1ResultCatalog, r1_task_id
-from demo.r1_tasks import restrict_to_r1_tasks
+from demo.compare import R2ResultCatalog
+from demo.r1_tasks import available_play_modes, cycle_play_mode, mujoco_available
 from demo import icons
 from demo import overlays
 from demo.theme import (
@@ -180,8 +180,8 @@ class MiniGridPlayerUI:
         self.sounds = DemoSounds()
         self.fx = DemoFx()
         self.turn_anim = TurnAnimation()  # 3D views that turn with the agent
-        self.r1_catalog = R1ResultCatalog()
-        restrict_to_r1_tasks(self.session, self.r1_catalog)
+        self.r1_catalog = R2ResultCatalog()
+        self.session.task_list_locked = True
 
         self._sync_caption()
 
@@ -978,13 +978,23 @@ class MiniGridPlayerUI:
         )
         y += max(title_surf.get_height(), esc_h) + 8
 
-        if self.settings_editable:
-            help_text = "Press a number to cycle a value. Tab / Esc to close."
-        else:
-            help_text = (
-                "Frozen for R1 parity (matches interface.config.ExperimentConfig). "
-                "Tab / Esc to close."
+        release = getattr(session, "release", "r2")
+        play_mode_editable = self.settings_editable and release != "r1"
+        if play_mode_editable:
+            modes = "/".join(available_play_modes())
+            mujoco_note = (
+                ""
+                if mujoco_available()
+                else " 3d unavailable (Windows blocked mujoco.dll)."
             )
+            help_text = (
+                f"0 cycles play mode ({modes}). "
+                f"Other settings are frozen.{mujoco_note} Tab / Esc to close."
+            )
+        elif release == "r1":
+            help_text = "Frozen for R1 parity. Tab / Esc to close."
+        else:
+            help_text = "Settings frozen. Tab / Esc to close."
         y = self._draw_wrapped_text(
             help_text, x, y, self.font_small_bold, COLOR_TEXT, width, surface=surface
         )
@@ -993,9 +1003,9 @@ class MiniGridPlayerUI:
         key_bg = (28, 32, 48)
         key_fg = (180, 200, 255)
         key_border = (70, 90, 140)
-        for key_char, attr, _choices in SETTINGS_AXES:
-            value = getattr(session.config, attr)
-            # Number key badge (web settings-key look).
+
+        def _draw_setting_row(key_char: str, attr: str, value: object) -> int:
+            nonlocal y
             key_surf = self.font_small_bold.render(str(key_char), True, key_fg)
             badge_w = max(26, key_surf.get_width() + 12)
             badge_h = key_surf.get_height() + 6
@@ -1006,7 +1016,6 @@ class MiniGridPlayerUI:
                 key_surf,
                 (badge.x + (badge_w - key_surf.get_width()) // 2, badge.y + 3),
             )
-
             tx = x + badge_w + 10
             ty = y + 2
             name_surf = self.font_main.render(f"{attr} = ", True, COLOR_TEXT)
@@ -1014,6 +1023,12 @@ class MiniGridPlayerUI:
             val_surf = self.font_main_bold.render(str(value), True, COLOR_TEXT_TITLE)
             surface.blit(val_surf, (tx + name_surf.get_width(), ty))
             y += badge_h + 8
+            return y
+
+        if release != "r1":
+            _draw_setting_row("0", "play_mode", getattr(session, "play_mode", "2d"))
+        for key_char, attr, _choices in SETTINGS_AXES:
+            _draw_setting_row(key_char, attr, getattr(session.config, attr))
 
         manifest_row = (
             session.manifest_row_by_path.get(session.task_path)
@@ -1332,10 +1347,14 @@ class MiniGridPlayerUI:
             return None
 
         if self.show_settings_overlay and self.settings_editable:
-            for key_char, _attr, _choices in SETTINGS_AXES:
-                if key == getattr(pygame, f"K_{key_char}", None):
-                    session._cycle_setting(key_char)
-                    break
+            # R2: only play mode (0) cycles; axes 1–7 stay frozen.
+            if (
+                getattr(session, "release", "r2") != "r1"
+                and key == pygame.K_0
+            ):
+                cycle_play_mode(session)
+                self.text_only_scroll = 0
+                self.turn_anim.clear()
             return None
 
         if self.show_model_view_overlay:

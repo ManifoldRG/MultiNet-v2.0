@@ -1,92 +1,178 @@
-"""R1 task allowlist helpers shared by desktop UI and web API."""
+"""Task helpers for Mechanics-15 (default) and legacy R1 play demos."""
 
 from __future__ import annotations
 
 import dataclasses
 from pathlib import Path
 
-from demo.compare import R1ResultCatalog, r1_task_id
-from demo.r1_config import DEFAULT_EXPERIMENT, DEFAULT_MANIFEST, R1_CONFIG
+from demo.compare import R1ResultCatalog, R2ResultCatalog, r1_task_id
+from demo.r1_config import (
+    DEFAULT_EXPERIMENT,
+    DEFAULT_MANIFEST,
+    DEFAULT_PLAY_MODE,
+    LEGACY_R1_CONFIG,
+    LEGACY_R1_EXPERIMENT,
+    LEGACY_R1_MANIFEST,
+    PLAY_MODE_ORDER,
+    PLAY_MODES,
+    R1_CONFIG,
+)
 from demo.session import MiniGridPlaySession, load_manifest_tasks
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+_MUJOCO_OK: bool | None = None
+
+
+def mujoco_available() -> bool:
+    """False when mujoco.dll is blocked (e.g. Windows AppLocker WinError 4551)."""
+    global _MUJOCO_OK
+    if _MUJOCO_OK is not None:
+        return _MUJOCO_OK
+    try:
+        import mujoco  # noqa: F401
+    except Exception:
+        _MUJOCO_OK = False
+    else:
+        _MUJOCO_OK = True
+    return _MUJOCO_OK
+
+
+def available_play_modes() -> tuple[str, ...]:
+    if mujoco_available():
+        return PLAY_MODE_ORDER
+    return tuple(m for m in PLAY_MODE_ORDER if PLAY_MODES[m][2] != "mujoco3d")
 
 
 def canonical_task_id(session: MiniGridPlaySession) -> str:
     row = session.manifest_row_by_path.get(session.task_path)
     if row is not None:
         return row["task_id"]
-    return r1_task_id(session.task_path)
+    if getattr(session, "release", "r2") == "r1":
+        return r1_task_id(session.task_path)
+    return session.task_path.stem
 
 
-def restrict_to_r1_tasks(
-    session: MiniGridPlaySession,
-    catalog: R1ResultCatalog | None = None,
-) -> None:
-    """Narrow browsing to mazes present in the R1 results table, when any of
-    the current selection is. If none are -- a non-R1 experiment/directory
-    was requested, or no results table is available at all -- leave the
-    task list alone; R1-comparison is just unavailable for this session
-    rather than a reason to refuse to launch."""
-    catalog = catalog or R1ResultCatalog()
-    r1_tasks = [p for p in session.task_list if r1_task_id(p) in catalog]
-    if not r1_tasks:
-        return
-    session.task_list = r1_tasks
-    session.task_list_locked = True
-    if session.task_path not in r1_tasks:
-        session._load_task(str(r1_tasks[0]))
-    else:
-        session.task_index = r1_tasks.index(session.task_path)
-
-
-def resolve_r1_task_path(
-    task_id: str,
-    *,
-    manifest: str = DEFAULT_MANIFEST,
-    experiment: str = DEFAULT_EXPERIMENT,
-    catalog: R1ResultCatalog | None = None,
-) -> Path:
-    catalog = catalog or R1ResultCatalog()
-    manifest_path = _REPO_ROOT / manifest
-    for path, row in load_manifest_tasks(manifest_path, experiment):
+def _resolve(manifest: str, experiment: str, task_id: str) -> Path:
+    for path, row in load_manifest_tasks(_REPO_ROOT / manifest, experiment):
         if row["task_id"] == task_id:
-            if task_id not in catalog:
-                raise KeyError(f"Task {task_id!r} is not in the R1 results table")
             return path
-    raise KeyError(f"Unknown R1 taskId {task_id!r}")
+    raise KeyError(f"Unknown taskId {task_id!r}")
 
 
-def create_r1_play_session(
+def apply_play_mode(session: MiniGridPlaySession, mode: str) -> None:
+    if mode not in PLAY_MODES:
+        raise KeyError(f"Unknown play mode {mode!r}")
+    if PLAY_MODES[mode][2] == "mujoco3d" and not mujoco_available():
+        raise RuntimeError(
+            "3D unavailable: Windows Application Control blocked mujoco.dll "
+            "(WinError 4551). Unblock the DLL or run the API where MuJoCo is allowed."
+        )
+
+    prev_mode = session.play_mode
+    prev_obs = session.config.observation
+    prev_fmt = session.config.observation_text_format
+    prev_backend = session.backend_name
+    observation, text_format, backend, camera = PLAY_MODES[mode]
+    try:
+        session.play_mode = mode
+        session.config.observation = observation
+        session.config.observation_text_format = text_format
+        if session.backend_name != backend:
+            session._reconfigure_backend(backend, camera=camera)
+        elif camera:
+            session.backend.set_camera(camera)
+        if not session._load_task(str(session.task_path)):
+            raise RuntimeError(f"Failed to reload task for play mode {mode!r}")
+    except Exception:
+        # Roll back so a failed 3d switch does not leave a broken backend.
+        session.play_mode = prev_mode
+        session.config.observation = prev_obs
+        session.config.observation_text_format = prev_fmt
+        if session.backend_name != prev_backend:
+            prev_cam = PLAY_MODES[prev_mode][3]
+            session._reconfigure_backend(prev_backend, camera=prev_cam)
+        session._load_task(str(session.task_path))
+        raise
+
+
+def cycle_play_mode(session: MiniGridPlaySession) -> str:
+    modes = available_play_modes()
+    cur = session.play_mode if session.play_mode in modes else modes[0]
+    nxt = modes[(modes.index(cur) + 1) % len(modes)]
+    apply_play_mode(session, nxt)
+    return nxt
+
+
+def create_play_session(
     task_id: str,
     *,
-    catalog: R1ResultCatalog | None = None,
+    catalog: R2ResultCatalog,
+    play_mode: str = DEFAULT_PLAY_MODE,
 ) -> MiniGridPlaySession:
-    catalog = catalog or R1ResultCatalog()
-    path = resolve_r1_task_path(task_id, catalog=catalog)
+    observation, text_format, backend, camera = PLAY_MODES[play_mode]
     session = MiniGridPlaySession(
-        task_path=str(path),
-        config=dataclasses.replace(R1_CONFIG),
+        task_path=str(_resolve(DEFAULT_MANIFEST, DEFAULT_EXPERIMENT, task_id)),
+        config=dataclasses.replace(
+            R1_CONFIG,
+            observation=observation,
+            observation_text_format=text_format,
+        ),
         manifest=DEFAULT_MANIFEST,
         experiment=DEFAULT_EXPERIMENT,
+        backend=backend,
+        camera=camera,
+        result_catalog=catalog,
     )
-    restrict_to_r1_tasks(session, catalog)
+    session.task_list_locked = True
+    session.play_mode = play_mode
+    session.release = "r2"
     return session
 
 
-def list_r1_tasks(catalog: R1ResultCatalog | None = None) -> list[dict]:
-    catalog = catalog or R1ResultCatalog()
+def create_legacy_r1_session(task_id: str, *, catalog: R1ResultCatalog) -> MiniGridPlaySession:
+    path = _resolve(LEGACY_R1_MANIFEST, LEGACY_R1_EXPERIMENT, task_id)
+    if task_id not in catalog:
+        raise KeyError(f"Task {task_id!r} is not in the R1 results table")
+    session = MiniGridPlaySession(
+        task_path=str(path),
+        config=dataclasses.replace(LEGACY_R1_CONFIG),
+        manifest=LEGACY_R1_MANIFEST,
+        experiment=LEGACY_R1_EXPERIMENT,
+        result_catalog=catalog,
+    )
+    session.task_list_locked = True
+    session.play_mode = "2d"
+    session.release = "r1"
+    return session
+
+
+def list_play_tasks(catalog: R2ResultCatalog) -> list[dict]:
     out = []
-    for path, row in load_manifest_tasks(_REPO_ROOT / DEFAULT_MANIFEST, DEFAULT_EXPERIMENT):
+    for _path, row in load_manifest_tasks(_REPO_ROOT / DEFAULT_MANIFEST, DEFAULT_EXPERIMENT):
+        cmp = catalog.lookup(row["task_id"])
+        out.append(
+            {
+                "taskId": row["task_id"],
+                "optimalSteps": cmp.optimal_steps,
+                "gridSize": cmp.grid_size,
+                "mazeCategory": row.get("maze_category"),
+            }
+        )
+    return out
+
+
+def list_legacy_r1_tasks(catalog: R1ResultCatalog) -> list[dict]:
+    out = []
+    for _path, row in load_manifest_tasks(_REPO_ROOT / LEGACY_R1_MANIFEST, LEGACY_R1_EXPERIMENT):
         tid = row["task_id"]
         if tid not in catalog:
             continue
-        comparison = catalog.lookup(tid)
+        cmp = catalog.lookup(tid)
         out.append(
             {
                 "taskId": tid,
-                "optimalSteps": comparison.optimal_steps,
-                "gridSize": comparison.grid_size,
+                "optimalSteps": cmp.optimal_steps,
+                "gridSize": cmp.grid_size,
                 "mazeCategory": row.get("maze_category"),
             }
         )

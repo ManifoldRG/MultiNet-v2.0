@@ -38,14 +38,14 @@ RUN pip install --upgrade pip && \
 
 # The first-party modules the API actually loads. This list is not guesswork -
 # it is what `sys.modules` contains after importing demo.api.app and calling
-# list_r1_tasks(). The chain reaches further than it looks: demo -> interface
+# list_play_tasks(). The chain reaches further than it looks: demo -> interface
 # -> interface.coords -> prompting_experiments, and interface pulls pipeline
 # and scorer behind that.
 #
-# demo/data/ carries the vendored R1 results table; there is no sibling
-# Multinet-v2-results checkout inside an image and R1ResultCatalog raises
-# FileNotFoundError without it. The R1 manifest resolves all 42 playable tasks
-# under ogbench/ogbench/procgen/maze_jsons/ (same corpus as local dev).
+# demo/data/ carries the vendored Mechanics-15 results catalog; there is no
+# sibling Multinet-v2-results checkout inside an image and R2ResultCatalog
+# raises FileNotFoundError without it. The Mechanics-15 manifest resolves all
+# 15 playable M7-M10 tasks under ogbench/.../maze_jsons/.
 COPY demo/ ./demo/
 COPY gridworld/ ./gridworld/
 COPY interface/ ./interface/
@@ -62,10 +62,12 @@ COPY model_interface.py ./
 # otherwise produce a container that boots happily and serves zero mazes.
 RUN python -c "\
 import demo.api.app; \
-from demo.r1_tasks import list_r1_tasks; \
-n = len(list_r1_tasks()); \
-assert n == 42, 'expected 42 R1 tasks, got %d - check ogbench maze_jsons and the manifest' % n; \
-print('import ok,', n, 'tasks')"
+from demo.r1_tasks import list_legacy_r1_tasks, list_play_tasks; \
+n2 = len(list_play_tasks(demo.api.app.registry.catalog)); \
+n1 = len(list_legacy_r1_tasks(demo.api.app.registry.r1_catalog)); \
+assert n2 == 15, 'expected 15 Mechanics-15 tasks, got %d' % n2; \
+assert n1 == 42, 'expected 42 R1 tasks, got %d' % n1; \
+print('import ok,', n2, 'r2 tasks,', n1, 'r1 tasks')"
 
 # Cloud Run injects PORT and ignores EXPOSE; 8080 is its default and a fine
 # local one. One worker on purpose: GameRegistry holds live games in process

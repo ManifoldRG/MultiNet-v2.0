@@ -1,13 +1,17 @@
-"""R1 model-comparison lookup for the human-play demo's end screen.
+"""Model-comparison lookup for the human-play demo's end screen.
 
-Reads the R1 canonical metrics table (env override, Multinet-v2-results
-checkout, or the vendored ``demo/data/`` copy -- see ``_default_csv``) so a
-finished episode can show human steps vs BFS optimal vs Claude / Kimi / Qwen.
+R1: canonical CSV (env override, Multinet-v2-results, or vendored
+``demo/data/canonical_results_table.csv``).
+
+R2 / Mechanics-15: vendored ``demo/data/mechanics_15_results_catalog.json``
+(built by ``scripts/build_mechanics_15_play_catalog.py``), keyed by play
+modality (``2d`` / ``coords`` / ``ascii`` / ``json`` / ``3d``).
 """
 
 from __future__ import annotations
 
 import csv
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +35,10 @@ _FAILURE_BLURBS = {
     "bfs_cap_kill": "hit the step cap",
     "infra_terminated": "run ended early",
     "solved": "solved",
+    "other_failure": "failed",
+    "mixed_other": "got stuck looping",
+    "stalled": "stalled",
+    "truncated": "hit the step cap",
 }
 
 # Where the R1 results table comes from, most specific first:
@@ -81,12 +89,9 @@ class ModelResult:
         if self.success:
             return "solved"
         for key in (self.stall_subclass, self.primary_class, self.outcome):
-            if key in _FAILURE_BLURBS:
+            if key and key in _FAILURE_BLURBS:
                 return _FAILURE_BLURBS[key]
-        raise KeyError(
-            f"No failure blurb for {self.display_name}: "
-            f"stall={self.stall_subclass!r} class={self.primary_class!r} outcome={self.outcome!r}"
-        )
+        return "failed"
 
     @property
     def summary_line(self) -> str:
@@ -188,4 +193,63 @@ class R1ResultCatalog:
             n_switches=int(float(meta["n_switches"])),
             n_gates=int(float(meta["n_gates"])),
             n_distractors=int(float(meta["n_distractors"])),
+        )
+
+
+_VENDORED_R2_JSON = (
+    Path(__file__).resolve().parent / "data" / "mechanics_15_results_catalog.json"
+)
+
+
+def _default_r2_json() -> Path:
+    override = os.environ.get("MULTINET_R2_RESULTS_JSON")
+    if override:
+        return Path(override)
+    return _VENDORED_R2_JSON
+
+
+class R2ResultCatalog:
+    """Mechanics-15 results, keyed by ``mech15_*`` task_id and play modality."""
+
+    def __init__(self, json_path: Path | None = None):
+        self.json_path = Path(json_path) if json_path else _default_r2_json()
+        payload = json.loads(self.json_path.read_text(encoding="utf-8"))
+        self._tasks: dict[str, dict] = payload["tasks"]
+        self._modalities: dict[str, dict[str, list[dict]]] = payload["modalities"]
+        self._model_display = tuple((m["id"], m["display"]) for m in payload["models"])
+
+    def __contains__(self, task_id: str) -> bool:
+        return task_id in self._tasks
+
+    def lookup(self, task_id: str, modality: str = "2d") -> TaskComparison:
+        rows = self._modalities[modality][task_id]
+        meta = self._tasks[task_id]
+        by_model = {r["model"]: r for r in rows}
+        optimal = int(meta["optimal_steps"])
+        models = tuple(
+            ModelResult(
+                model_id=model_id,
+                display_name=display,
+                success=bool(by_model[model_id]["success"]),
+                steps=int(by_model[model_id]["steps"]),
+                optimal_steps=int(by_model[model_id]["optimal_steps"]),
+                outcome=by_model[model_id]["outcome"],
+                primary_class=by_model[model_id]["primary_class"],
+                stall_subclass=by_model[model_id]["stall_subclass"],
+            )
+            for model_id, display in self._model_display
+        )
+        return TaskComparison(
+            task_id=task_id,
+            optimal_steps=optimal,
+            models=models,
+            grid_size=int(meta["grid_size"]),
+            topology=meta["topology"],
+            condition=meta["condition"],
+            chain_depth=int(meta["chain_depth"]),
+            n_keys=int(meta["n_keys"]),
+            n_doors=int(meta["n_doors"]),
+            n_switches=int(meta["n_switches"]),
+            n_gates=int(meta["n_gates"]),
+            n_distractors=int(meta["n_distractors"]),
         )

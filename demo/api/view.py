@@ -9,8 +9,8 @@ import json
 import numpy as np
 from PIL import Image
 
-from demo.compare import R1ResultCatalog, TaskComparison
-from demo.r1_tasks import canonical_task_id
+from demo.compare import R1ResultCatalog, R2ResultCatalog, TaskComparison
+from demo.r1_tasks import available_play_modes, canonical_task_id, mujoco_available
 from demo.session import SETTINGS_AXES, MiniGridPlaySession, TASK_INSTRUCTION
 from demo.theme import recolor_walls
 from interface.action_space import EGOCENTRIC_ACTIONS, valid_actions
@@ -58,13 +58,30 @@ def serialize_task(session: MiniGridPlaySession) -> dict:
 def serialize_view(
     session: MiniGridPlaySession,
     *,
-    catalog: R1ResultCatalog | None = None,
+    catalog: R2ResultCatalog | R1ResultCatalog,
 ) -> dict:
     state = session.state
+    stall = session._stall
+    observation = session.config.observation
+    # Match desktop: text_only modes replace the grid with model-facing text.
+    text_only = observation == "text_only"
     view = {
-        "gridImage": _grid_image_b64(session),
+        "playMode": getattr(session, "play_mode", "2d"),
+        "observation": observation,
+        "gridImage": None if text_only else _grid_image_b64(session),
+        "textSections": (
+            [
+                {"title": title, "text": text}
+                for title, text in session._build_model_view_sections()
+            ]
+            if text_only
+            else None
+        ),
         "stepCount": state.step_count,
         "maxSteps": state.max_steps,
+        "movesRemaining": max(0, state.max_steps - state.step_count),
+        "stallRemaining": stall.remaining if stall else None,
+        "stallK": stall.k if stall else None,
         "facing": state.agent_direction,
         "lastAction": session.last_action_name,
         "carrying": state.agent_carrying,
@@ -86,8 +103,12 @@ def serialize_view(
         "displayReward": session.display_reward,
     }
     if session.episode_done:
-        catalog = catalog or R1ResultCatalog()
-        view["comparison"] = serialize_comparison(catalog.lookup(canonical_task_id(session)))
+        tid = canonical_task_id(session)
+        if getattr(session, "release", "r2") == "r1":
+            comparison = catalog.lookup(tid)
+        else:
+            comparison = catalog.lookup(tid, session.play_mode)
+        view["comparison"] = serialize_comparison(comparison)
     return view
 
 
@@ -96,15 +117,49 @@ def is_allowed_action(session: MiniGridPlaySession, action: str) -> bool:
 
 
 def serialize_settings(session: MiniGridPlaySession, *, editable: bool = False) -> dict:
-    """Tab-settings payload. Web R1 keeps ``editable=False``."""
-    axes = [
-        {
-            "key": key_char,
-            "attr": attr,
-            "value": getattr(session.config, attr),
-        }
-        for key_char, attr, _choices in SETTINGS_AXES
-    ]
+    release = getattr(session, "release", "r2")
+    if release == "r1":
+        # Legacy R1: show frozen experiment axes, nothing editable.
+        editable = False
+        axes = [
+            {
+                "key": key_char,
+                "attr": attr,
+                "value": getattr(session.config, attr),
+            }
+            for key_char, attr, _choices in SETTINGS_AXES
+        ]
+        help_text = "Frozen for R1 parity. Tab / Esc to close."
+    else:
+        # R2 / Mechanics-15: only play mode is editable; 1–7 stay fixed defaults.
+        modes = list(available_play_modes())
+        axes = [
+            {
+                "key": "0",
+                "attr": "play_mode",
+                "value": session.play_mode,
+                "choices": modes,
+            }
+        ] + [
+            {
+                "key": key_char,
+                "attr": attr,
+                "value": getattr(session.config, attr),
+            }
+            for key_char, attr, _choices in SETTINGS_AXES
+        ]
+        mode_help = "/".join(modes)
+        mujoco_note = (
+            ""
+            if mujoco_available()
+            else " 3d unavailable locally (Windows blocked mujoco.dll)."
+        )
+        help_text = (
+            f"0 cycles play mode ({mode_help}). "
+            f"Other settings are frozen.{mujoco_note} Tab / Esc to close."
+            if editable
+            else "Settings frozen. Tab / Esc to close."
+        )
     manifest_row = None
     if session.manifest_mode and session.task_path is not None:
         manifest_row = session.manifest_row_by_path.get(session.task_path)
@@ -112,12 +167,7 @@ def serialize_settings(session: MiniGridPlaySession, *, editable: bool = False) 
         "editable": editable,
         "axes": axes,
         "manifestRow": manifest_row,
-        "help": (
-            "Frozen for R1 parity (matches interface.config.ExperimentConfig). "
-            "Tab / Esc to close."
-            if not editable
-            else "Press a number to cycle a value. Tab / Esc to close."
-        ),
+        "help": help_text,
     }
 
 
@@ -133,5 +183,4 @@ def serialize_model_view(session: MiniGridPlaySession) -> dict:
 
 
 def serialize_trajectory(session: MiniGridPlaySession) -> dict:
-    """In-memory trajectory JSON (same fields as desktop ``--record``)."""
     return json.loads(json.dumps(session.trajectory_dict(), default=str))
