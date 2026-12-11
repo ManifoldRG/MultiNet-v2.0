@@ -23,6 +23,7 @@ from scripts import resume_from_archive as resume
 REPO = Path(__file__).resolve().parents[1]
 R3_REPRODUCTION_CONFIGS = (
     "gridworld/fixtures/r3_frontier_smoke/run_config.*.json",
+    "gridworld/fixtures/r3_gemini4_smoke/run_config.*.json",
     "gridworld/fixtures/r3_textfix_rerun/run_config.*.json",
     "gridworld/fixtures/r3_feedback_ladder/run_config.*.json",
     "gridworld/fixtures/r3_noswitch/run_config.probe_*.json",
@@ -93,7 +94,7 @@ def test_episode_stepper_applies_the_run_setting():
 
 def test_r3_reproduction_configs_pin_the_r3_rule():
     paths = [p for pattern in R3_REPRODUCTION_CONFIGS for p in sorted(REPO.glob(pattern))]
-    assert len(paths) == 43  # 18 smoke, 8 Part A, 4 B3, 10 probes, 3 R3
+    assert len(paths) == 61  # 18 smoke, 18 Gemini 4 smoke, 8 Part A, 4 B3, 10 probes, 3 R3
     for path in paths:
         ec = json.loads(path.read_text())["experiment_config"]
         assert ec.get("death_portal_recovers") is False, path
