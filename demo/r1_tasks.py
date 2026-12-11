@@ -24,12 +24,26 @@ _MUJOCO_OK: bool | None = None
 
 
 def mujoco_available() -> bool:
-    """False when mujoco.dll is blocked (e.g. Windows AppLocker WinError 4551)."""
+    """True when this host can draw 3D frames: mujoco imports *and* a GL
+    context can render one frame. An import check alone offers 3d on hosts
+    with mujoco but no working GL (no OSMesa/EGL, blocked mujoco.dll), where
+    the first 3d frame would then fail. Checked once per process."""
     global _MUJOCO_OK
     if _MUJOCO_OK is not None:
         return _MUJOCO_OK
     try:
-        import mujoco  # noqa: F401
+        from gridworld.render3d.gl import default_mujoco_gl
+
+        default_mujoco_gl()  # must precede the first `import mujoco`
+        import mujoco
+
+        model = mujoco.MjModel.from_xml_string("<mujoco/>")
+        renderer = mujoco.Renderer(model, 8, 8)
+        try:
+            renderer.update_scene(mujoco.MjData(model))
+            renderer.render()
+        finally:
+            renderer.close()
     except Exception:
         _MUJOCO_OK = False
     else:
@@ -63,10 +77,7 @@ def apply_play_mode(session: MiniGridPlaySession, mode: str) -> None:
     if mode not in PLAY_MODES:
         raise KeyError(f"Unknown play mode {mode!r}")
     if PLAY_MODES[mode][2] == "mujoco3d" and not mujoco_available():
-        raise RuntimeError(
-            "3D unavailable: Windows Application Control blocked mujoco.dll "
-            "(WinError 4551). Unblock the DLL or run the API where MuJoCo is allowed."
-        )
+        raise RuntimeError("The 3D view is not available on this server.")
 
     prev_mode = session.play_mode
     prev_obs = session.config.observation
@@ -149,6 +160,8 @@ def create_legacy_r1_session(task_id: str, *, catalog: R1ResultCatalog) -> MiniG
 def list_play_tasks(catalog: R2ResultCatalog) -> list[dict]:
     out = []
     for _path, row in load_manifest_tasks(_REPO_ROOT / DEFAULT_MANIFEST, DEFAULT_EXPERIMENT):
+        if row["task_id"] not in catalog:
+            continue  # one stale catalog must not take the whole list down
         cmp = catalog.lookup(row["task_id"])
         out.append(
             {

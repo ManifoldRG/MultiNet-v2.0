@@ -16,14 +16,40 @@ from demo.theme import recolor_walls
 from interface.action_space import EGOCENTRIC_ACTIONS, valid_actions
 
 
+def _png_data_url(rgb: np.ndarray) -> str:
+    img = Image.fromarray(np.asarray(rgb, dtype=np.uint8)[:, :, :3], mode="RGB")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
 def _grid_image_b64(session: MiniGridPlaySession) -> str:
     rgb = np.asarray(session.backend.render(), dtype=np.uint8)
     if session.backend.frame_is_grid_aligned:
         rgb = recolor_walls(rgb)
-    img = Image.fromarray(rgb[:, :, :3], mode="RGB")
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    return _png_data_url(rgb)
+
+
+def _start_map_b64(session: MiniGridPlaySession) -> str | None:
+    """The 3D runs' start map (render.start_map): a top-down view of the
+    maze at reset, which the model saw beside its first-person frames."""
+    frame_for = getattr(session.backend, "start_map_frame", None)
+    rgb = frame_for() if frame_for is not None else None
+    return _png_data_url(rgb) if rgb is not None else None
+
+
+def _comparison(session: MiniGridPlaySession, catalog) -> TaskComparison | None:
+    """The models' results for this task and mode, or None when the catalog
+    has no row for it (a stale catalog must not fail the request)."""
+    tid = canonical_task_id(session)
+    if tid not in catalog:
+        return None
+    try:
+        if getattr(session, "release", "r2") == "r1":
+            return catalog.lookup(tid)
+        return catalog.lookup(tid, session.play_mode)
+    except KeyError:
+        return None
 
 
 def serialize_comparison(comparison: TaskComparison) -> dict:
@@ -59,7 +85,12 @@ def serialize_view(
     session: MiniGridPlaySession,
     *,
     catalog: R2ResultCatalog | R1ResultCatalog,
+    include_static: bool = False,
 ) -> dict:
+    """One step's view. Text modes carry only the initial maze and the current
+    observation; the full history (which grows every step) is served by
+    /model-view. ``include_static`` adds per-maze data that does not change
+    between steps (the 3D start map), so /action responses stay small."""
     state = session.state
     stall = session._stall
     observation = session.config.observation
@@ -72,7 +103,7 @@ def serialize_view(
         "textSections": (
             [
                 {"title": title, "text": text}
-                for title, text in session._build_model_view_sections()
+                for title, text in session._build_model_view_sections(include_history=False)
             ]
             if text_only
             else None
@@ -102,13 +133,11 @@ def serialize_view(
         "optimalSteps": session.optimal_steps,
         "displayReward": session.display_reward,
     }
+    if include_static:
+        view["startMapImage"] = _start_map_b64(session)
     if session.episode_done:
-        tid = canonical_task_id(session)
-        if getattr(session, "release", "r2") == "r1":
-            comparison = catalog.lookup(tid)
-        else:
-            comparison = catalog.lookup(tid, session.play_mode)
-        view["comparison"] = serialize_comparison(comparison)
+        comparison = _comparison(session, catalog)
+        view["comparison"] = serialize_comparison(comparison) if comparison else None
     return view
 
 
@@ -126,6 +155,7 @@ def serialize_settings(session: MiniGridPlaySession, *, editable: bool = False) 
                 "key": key_char,
                 "attr": attr,
                 "value": getattr(session.config, attr),
+                "editable": False,
             }
             for key_char, attr, _choices in SETTINGS_AXES
         ]
@@ -139,21 +169,19 @@ def serialize_settings(session: MiniGridPlaySession, *, editable: bool = False) 
                 "attr": "play_mode",
                 "value": session.play_mode,
                 "choices": modes,
+                "editable": editable,
             }
         ] + [
             {
                 "key": key_char,
                 "attr": attr,
                 "value": getattr(session.config, attr),
+                "editable": False,  # only play mode (key 0) can change
             }
             for key_char, attr, _choices in SETTINGS_AXES
         ]
         mode_help = "/".join(modes)
-        mujoco_note = (
-            ""
-            if mujoco_available()
-            else " 3d unavailable locally (Windows blocked mujoco.dll)."
-        )
+        mujoco_note = "" if mujoco_available() else " The 3D view is not available on this server."
         help_text = (
             f"0 cycles play mode ({mode_help}). "
             f"Other settings are frozen.{mujoco_note} Tab / Esc to close."

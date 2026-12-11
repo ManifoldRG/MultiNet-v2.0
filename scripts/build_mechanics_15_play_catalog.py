@@ -34,13 +34,19 @@ FAILURE_3D = (
 MANIFEST = _REPO / "gridworld" / "fixtures" / "manifest.mechanics_15.json"
 OUT = _REPO / "demo" / "data" / "mechanics_15_results_catalog.json"
 
+# Failure end reasons -> primary_class (a demo.compare._FAILURE_BLURBS key).
+# A stall maps to plain "stalled": the end card already shows the step count,
+# and "late" or "immediate" needs the analysis's own stall flags (used for 3D).
 _END_TO_OUTCOME = {
-    "success": "solved",
-    "solved": "solved",
-    "stalled": "late_stall",
+    "stalled": "stalled",
+    "stall_kill": "stalled",
     "truncated": "bfs_cap_kill",
-    "stall_kill": "late_stall",
     "bfs_cap_kill": "bfs_cap_kill",
+}
+# 3D failure_classifications.csv classes specific enough to show as-is.
+_SPECIFIC_3D_CLASSES = {
+    "wall_walking", "spin_in_place", "mixed_churn", "short_loop_oscillation",
+    "late_stall", "immediate_stall", "productive_wander_cap", "near_miss",
 }
 
 
@@ -62,14 +68,22 @@ def _results_root() -> Path:
 
 
 def _outcome(end: str, success: bool) -> tuple[str, str, str]:
-    if success or end in ("success", "solved"):
+    """Solved is decided by the success flag alone: an episode can end with
+    end_reason 'success' (terminated) without reaching the goal."""
+    if success:
         return "solved", "solved", ""
+    if end in ("success", "solved"):
+        return "other_failure", "other_failure", ""
     primary = _END_TO_OUTCOME.get(end, "infra_terminated")
     return end or "infra_terminated", primary, ""
 
 
-def _model_row(model: str, success: bool, steps: int, optimal: int, end: str) -> dict:
+def _model_row(
+    model: str, success: bool, steps: int, optimal: int, end: str, failure_class: str = ""
+) -> dict:
     outcome, primary, stall = _outcome(end, success)
+    if not success and failure_class:
+        primary = failure_class
     return {
         "model": model,
         "success": bool(success),
@@ -151,7 +165,14 @@ def _from_3d_csv(results: Path, meta: dict[str, dict]) -> dict[str, list[dict]]:
         for row in csv.DictReader(f):
             tid = row["task_id"]
             success = str(row["recorded_success"]).lower() == "true"
-            end = row.get("recorded_end_reason") or row.get("exclusive_failure_class") or ""
+            end = row.get("recorded_end_reason") or ""
+            # The analysis's own failure class, when it says more than the end
+            # reason does ("other_failure" does not: keep the end reason).
+            cls = row.get("exclusive_failure_class") or ""
+            if str(row.get("immediate_stall_flag")).lower() == "true":
+                cls = "immediate_stall"
+            elif cls not in _SPECIFIC_3D_CLASSES:
+                cls = ""
             opt = int(float(row.get("bfs_min_steps") or meta[tid]["optimal_steps"]))
             by_task.setdefault(tid, []).append(
                 _model_row(
@@ -160,6 +181,7 @@ def _from_3d_csv(results: Path, meta: dict[str, dict]) -> dict[str, list[dict]]:
                     int(float(row["env_steps"])),
                     opt,
                     end,
+                    cls,
                 )
             )
     return by_task

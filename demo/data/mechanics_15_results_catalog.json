@@ -291,7 +291,7 @@
           "steps": 148,
           "optimal_steps": 90,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -320,7 +320,7 @@
           "steps": 98,
           "optimal_steps": 121,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -340,7 +340,7 @@
           "steps": 124,
           "optimal_steps": 128,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -349,7 +349,7 @@
           "steps": 152,
           "optimal_steps": 128,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -369,7 +369,7 @@
           "steps": 133,
           "optimal_steps": 131,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -378,7 +378,7 @@
           "steps": 157,
           "optimal_steps": 131,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -436,7 +436,7 @@
           "steps": 102,
           "optimal_steps": 77,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -465,7 +465,7 @@
           "steps": 35,
           "optimal_steps": 95,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -494,7 +494,7 @@
           "steps": 72,
           "optimal_steps": 95,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -514,7 +514,7 @@
           "steps": 136,
           "optimal_steps": 144,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -523,7 +523,7 @@
           "steps": 86,
           "optimal_steps": 144,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -552,7 +552,7 @@
           "steps": 173,
           "optimal_steps": 161,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -561,7 +561,7 @@
           "steps": 71,
           "optimal_steps": 161,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         }
       ],
@@ -572,7 +572,7 @@
           "steps": 75,
           "optimal_steps": 63,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -581,7 +581,7 @@
           "steps": 58,
           "optimal_steps": 63,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -610,7 +610,7 @@
           "steps": 91,
           "optimal_steps": 75,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -619,7 +619,7 @@
           "steps": 100,
           "optimal_steps": 75,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         }
       ],
@@ -639,7 +639,7 @@
           "steps": 104,
           "optimal_steps": 81,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -668,7 +668,7 @@
           "steps": 40,
           "optimal_steps": 147,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -677,7 +677,7 @@
           "steps": 93,
           "optimal_steps": 147,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         }
       ],
@@ -697,7 +697,7 @@
           "steps": 106,
           "optimal_steps": 75,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -1047,7 +1047,7 @@
           "steps": 80,
           "optimal_steps": 75,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -1134,7 +1134,7 @@
           "steps": 100,
           "optimal_steps": 75,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -1513,7 +1513,7 @@
           "steps": 117,
           "optimal_steps": 81,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2039,7 +2039,7 @@
           "steps": 79,
           "optimal_steps": 90,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2068,7 +2068,7 @@
           "steps": 70,
           "optimal_steps": 121,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2097,7 +2097,7 @@
           "steps": 47,
           "optimal_steps": 128,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2126,7 +2126,7 @@
           "steps": 58,
           "optimal_steps": 131,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2155,7 +2155,7 @@
           "steps": 54,
           "optimal_steps": 49,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2184,7 +2184,7 @@
           "steps": 106,
           "optimal_steps": 77,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2213,7 +2213,7 @@
           "steps": 80,
           "optimal_steps": 95,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2242,7 +2242,7 @@
           "steps": 64,
           "optimal_steps": 95,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2271,7 +2271,7 @@
           "steps": 151,
           "optimal_steps": 144,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2300,7 +2300,7 @@
           "steps": 67,
           "optimal_steps": 161,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2329,7 +2329,7 @@
           "steps": 51,
           "optimal_steps": 63,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2358,7 +2358,7 @@
           "steps": 53,
           "optimal_steps": 75,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2387,7 +2387,7 @@
           "steps": 59,
           "optimal_steps": 81,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2416,7 +2416,7 @@
           "steps": 47,
           "optimal_steps": 147,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {
@@ -2445,7 +2445,7 @@
           "steps": 53,
           "optimal_steps": 75,
           "outcome": "stalled",
-          "primary_class": "late_stall",
+          "primary_class": "stalled",
           "stall_subclass": ""
         },
         {

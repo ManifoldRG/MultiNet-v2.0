@@ -49,8 +49,12 @@ class GameRegistry:
         return entry
 
     def get(self, game_id: str) -> GameEntry:
-        self._purge()
+        # No purge here: closing a game releases its GL context, which must
+        # happen on the API's game thread; get() also runs on the event loop.
+        # An expired game is refused now and closed by the next start().
         entry = self._games[game_id]
+        if time.time() - entry.last_used > self.ttl_seconds:
+            raise KeyError(game_id)
         entry.last_used = time.time()
         return entry
 

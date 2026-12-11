@@ -147,6 +147,21 @@ def load_manifest_tasks(
 # Session
 # ---------------------------------------------------------------------------
 
+def _mujoco3d_kwargs(backend: str, camera: Optional[str]) -> dict:
+    """3D backend arguments: render at the panel size rather than stretching
+    the 512 px model-facing default (display-only), and, as in the Mechanics-15
+    3D runs (render.start_map), also snapshot a top-down map of the start
+    state for the player. The top_down camera already is a map."""
+    kwargs: dict = {}
+    if camera is not None:
+        kwargs["camera"] = camera
+    if backend == "mujoco3d":
+        kwargs["resolution"] = GRID_DISPLAY_SIZE
+        # The backend's default camera (None) is top_down too.
+        kwargs["start_map"] = camera not in (None, "top_down")
+    return kwargs
+
+
 class MiniGridPlaySession:
     """Task/environment state and stepping logic -- no rendering, no pygame.
 
@@ -213,12 +228,7 @@ class MiniGridPlaySession:
 
         # Backend for environment logic (and the frame the human sees).
         backend_kwargs: dict = {"render_mode": "rgb_array"} if backend == "minigrid" else {}
-        if backend == "mujoco3d":
-            # Render at the panel size rather than stretching the 512 px
-            # model-facing default (display-only).
-            backend_kwargs["resolution"] = GRID_DISPLAY_SIZE
-        if camera is not None:
-            backend_kwargs["camera"] = camera
+        backend_kwargs.update(_mujoco3d_kwargs(backend, camera))
         self.backend = get_backend(backend, **backend_kwargs)
         # DROP is a demo affordance; set it on the state backend the 3D view wraps.
         getattr(self.backend, "state_backend", self.backend).drop_available = True
@@ -260,10 +270,7 @@ class MiniGridPlaySession:
         except Exception:
             pass
         backend_kwargs: dict = {"render_mode": "rgb_array"} if backend == "minigrid" else {}
-        if backend == "mujoco3d":
-            backend_kwargs["resolution"] = GRID_DISPLAY_SIZE
-        if camera is not None:
-            backend_kwargs["camera"] = camera
+        backend_kwargs.update(_mujoco3d_kwargs(backend, camera))
         self.backend = get_backend(backend, **backend_kwargs)
         self.backend_name = backend
         getattr(self.backend, "state_backend", self.backend).drop_available = True
@@ -565,7 +572,7 @@ class MiniGridPlaySession:
     def task_prompt_text(self) -> str:
         return TASK_INSTRUCTION
 
-    def _build_model_view_sections(self) -> list[tuple[str, str]]:
+    def _build_model_view_sections(self, include_history: bool = True) -> list[tuple[str, str]]:
         if self.task_spec is None or self.state is None:
             return []
         obs = self.config.observation
@@ -595,6 +602,9 @@ class MiniGridPlaySession:
         )
         if obs_text:
             sections.append(("Current observation", obs_text))
+
+        if not include_history:
+            return sections
 
         hist = history_text(
             obs,
