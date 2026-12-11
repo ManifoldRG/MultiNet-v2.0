@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 
 import pygame
 
-from demo.compare import TaskComparison, r1_task_id
+from demo.compare import TaskComparison
+from demo.r1_tasks import comparison_for
 from demo.theme import (
     ACCENT_AMBER,
     ACCENT_CYAN,
@@ -137,16 +138,12 @@ def render_episode_overlay(ui: "MiniGridPlayerUI") -> None:
     if session.episode_success and not ui.fx.success_overlay_ready():
         return
 
-    task_id = r1_task_id(session.task_path)
-    if task_id not in ui.r1_catalog:
-        # No results table at all (e.g. a fresh clone with no
-        # Multinet-v2-results checkout), or this task simply isn't an R1
-        # maze -- either way there's no TaskComparison to draw the
-        # model-comparison rows from. Never raise out of the render path:
-        # show a plain end card instead.
+    # The session's own catalog: R1 results for a legacy R1 session,
+    # Mechanics-15 results otherwise.
+    comparison = comparison_for(session, session._r1_catalog)
+    if comparison is None:
         render_plain_result_overlay(ui)
         return
-    comparison = ui.r1_catalog.lookup(task_id)
     render_r1_result_overlay(ui, comparison)
 
 

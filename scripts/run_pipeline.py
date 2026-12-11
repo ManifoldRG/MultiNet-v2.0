@@ -46,7 +46,7 @@ AgentFactory = Callable[[str, dict[str, Any]], "tuple[Agent, str]"]
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _DEFAULT_MANIFEST = _REPO_ROOT / "gridworld" / "fixtures" / "manifest.json"
-_EXPERIMENT_KEYWORDS = {"test1", "test2", "test3", "r1", "all"}
+_EXPERIMENT_KEYWORDS = {"test1", "test2", "test3", "r1", "mechanics_15", "all"}
 
 
 def _sanitize(name: str) -> str:
@@ -132,7 +132,7 @@ def resolve_task_rows(
 ) -> list[dict[str, Any]]:
     """Resolve run-config task entries to manifest-style rows (metadata attached).
 
-    Each entry may be an experiment keyword (``test1``/``test2``/``test3``/``r1``/``all``),
+    Each entry may be an experiment keyword (``test1``/``test2``/``test3``/``r1``/``mechanics_15``/``all``),
     a catalog ``task_id``, or a path to a task ``.json``. Paths are matched against
     the catalog (by resolved path) so test-2/test-3 metadata is preserved; an
     unmatched path is synthesized as a plain test-1 task. Duplicate task_ids are

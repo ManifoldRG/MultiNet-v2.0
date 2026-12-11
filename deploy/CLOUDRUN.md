@@ -117,6 +117,13 @@ higher, since a player is idle between moves.
 Note `_evict_overflow` uses `>=`, so `MULTINET_MAX_GAMES=256` actually holds
 255 games. Harmless, just don't be surprised by the off-by-one.
 
+The figures above are for 2D and text games. A **3D game** is much heavier:
+it holds two software (OSMesa) GL contexts - the first-person view and the
+start map - and every move draws a frame on the CPU. Each game runs on its
+own thread (a GL context belongs to the thread that made it), so one player's
+3D frame does not hold up other players' moves, but CPU is shared: if many
+people play in 3D at once, raise `--cpu` before raising the game cap.
+
 ## Environment
 
 | Variable | Value | Why |
@@ -124,7 +131,9 @@ Note `_evict_overflow` uses `>=`, so `MULTINET_MAX_GAMES=256` actually holds
 | `MULTINET_CORS_ORIGINS` | `https://multinet.ai` | Defaults to localhost only; without this every browser request fails. Add other origins comma-separated. |
 | `MULTINET_MAX_GAMES` | `256` | Default 64 is a dev cap. |
 | `MULTINET_R1_RESULTS_CSV` | *(unset)* | Only if the results table is mounted somewhere other than the vendored `demo/data/` copy. |
-| `MULTINET_SETTINGS_EDITABLE` | *(unset)* | Leave off. Frozen config is the R1 protocol. |
+| `MULTINET_R2_RESULTS_JSON` | *(unset)* | Only if the Mechanics-15 results catalog lives somewhere other than the vendored `demo/data/mechanics_15_results_catalog.json`. |
+| `MULTINET_SETTINGS_EDITABLE` | *(unset)* | Default on: players can switch the view (2D, coordinates, ASCII, JSON, 3D). Every other setting stays fixed to the protocol the models ran under. Set `0` to freeze the view as well. |
+| `MUJOCO_GL` | `osmesa` *(set in the Dockerfile)* | Software rendering for the 3D view; Cloud Run has no GPU. |
 | `PORT` | *(injected)* | Cloud Run sets it; the Dockerfile honours it. |
 
 ## Verify
@@ -135,7 +144,7 @@ URL=$(gcloud run services describe multinet-maze \
         --format='value(status.url)')
 
 curl -s "$URL/api/health"                        # {"ok":true}
-curl -s "$URL/api/game/tasks" | head -c 200      # 42 tasks
+curl -s "$URL/api/game/tasks" | head -c 200      # the 15 Mechanics-15 mazes
 
 # CORS preflight must echo the site origin back, or the maze silently fails.
 curl -si -X OPTIONS "$URL/api/game/start" \

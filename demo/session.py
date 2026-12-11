@@ -28,7 +28,7 @@ from gridworld.backends import get_backend
 from gridworld.backends.base import GridState
 from gridworld.actions import MiniGridActions
 
-from demo.compare import R1ResultCatalog, r1_task_id
+from demo.compare import R2ResultCatalog, task_id_for_path
 from demo.theme import GRID_DISPLAY_SIZE
 from interface.config import ExperimentConfig
 from interface.actions_map import nlu_action_to_int
@@ -90,7 +90,7 @@ class ProgressEvent(NamedTuple):
 # (hotkey, ExperimentConfig attribute, choices | None for a bool toggle)
 SETTINGS_AXES: tuple[tuple[str, str, Optional[tuple[str, ...]]], ...] = (
     ("1", "observation", ("text_only", "image_text", "image_only")),
-    ("2", "context_window", ("current", "last_n", "text_summary", "text_summary_and_last_n")),
+    ("2", "context_window", ("current", "last_n", "text_summary", "text_summary_and_last_n", "full")),
     ("3", "include_current_observation_description", None),
     ("4", "observation_text_includes_facing", None),
     ("5", "action_space", ("egocentric", "cardinal")),
@@ -147,6 +147,21 @@ def load_manifest_tasks(
 # Session
 # ---------------------------------------------------------------------------
 
+def _mujoco3d_kwargs(backend: str, camera: Optional[str]) -> dict:
+    """3D backend arguments: render at the panel size rather than stretching
+    the 512 px model-facing default (display-only), and, as in the Mechanics-15
+    3D runs (render.start_map), also snapshot a top-down map of the start
+    state for the player. The top_down camera already is a map."""
+    kwargs: dict = {}
+    if camera is not None:
+        kwargs["camera"] = camera
+    if backend == "mujoco3d":
+        kwargs["resolution"] = GRID_DISPLAY_SIZE
+        # The backend's default camera (None) is top_down too.
+        kwargs["start_map"] = camera not in (None, "top_down")
+    return kwargs
+
+
 class MiniGridPlaySession:
     """Task/environment state and stepping logic -- no rendering, no pygame.
 
@@ -167,6 +182,7 @@ class MiniGridPlaySession:
         experiment: Optional[str] = None,
         backend: str = "minigrid",
         camera: Optional[str] = None,
+        result_catalog=None,
     ):
         self.base_dir = _REPO_ROOT
         self.record = record
@@ -191,7 +207,10 @@ class MiniGridPlaySession:
         self.manifest_mode = manifest is not None
         self.manifest_experiment = experiment
         self.manifest_row_by_path: dict[Path, dict] = {}
-        self._r1_catalog = R1ResultCatalog()
+        self._r1_catalog = result_catalog if result_catalog is not None else R2ResultCatalog()
+        self.play_mode: str = "2d"
+        self.release: str = "r2"
+        self.backend_name: str = backend
         if self.manifest_mode:
             manifest_resolved = self._resolve_path(manifest)
             manifest_tasks = load_manifest_tasks(manifest_resolved, experiment)
@@ -204,17 +223,17 @@ class MiniGridPlaySession:
                 if task_path is None:
                     task_path = str(self.task_list[0])
 
+        if task_path is None and self.tasks_dir_override is not None:
+            # --tasks-dir alone: start on that folder's first maze.
+            first = discover_tasks_in_dir(self.tasks_dir_override)
+            if first:
+                task_path = str(first[0])
         if task_path is None:
             task_path = "ogbench/ogbench/procgen/maze_jsons/D1/10x10_dense_wrong_ky_kr_sg_kb_0.json"
 
         # Backend for environment logic (and the frame the human sees).
         backend_kwargs: dict = {"render_mode": "rgb_array"} if backend == "minigrid" else {}
-        if backend == "mujoco3d":
-            # Render at the panel size rather than stretching the 512 px
-            # model-facing default (display-only).
-            backend_kwargs["resolution"] = GRID_DISPLAY_SIZE
-        if camera is not None:
-            backend_kwargs["camera"] = camera
+        backend_kwargs.update(_mujoco3d_kwargs(backend, camera))
         self.backend = get_backend(backend, **backend_kwargs)
         # DROP is a demo affordance; set it on the state backend the 3D view wraps.
         getattr(self.backend, "state_backend", self.backend).drop_available = True
@@ -248,6 +267,18 @@ class MiniGridPlaySession:
 
         # Load the initial task
         self._load_task(task_path)
+
+    def _reconfigure_backend(self, backend: str, camera: Optional[str] = None) -> None:
+        """Swap the env backend (minigrid <-> mujoco3d) and re-enable DROP."""
+        try:
+            self.backend.close()
+        except Exception:
+            pass
+        backend_kwargs: dict = {"render_mode": "rgb_array"} if backend == "minigrid" else {}
+        backend_kwargs.update(_mujoco3d_kwargs(backend, camera))
+        self.backend = get_backend(backend, **backend_kwargs)
+        self.backend_name = backend
+        getattr(self.backend, "state_backend", self.backend).drop_available = True
 
     def _resolve_path(self, path: str) -> Path:
         resolved = Path(path)
@@ -305,13 +336,14 @@ class MiniGridPlaySession:
 
         raw_spec = TaskSpecification.from_json(str(resolved))
         manifest_row = self.manifest_row_by_path.get(resolved)
-        task_id = manifest_row["task_id"] if manifest_row else r1_task_id(resolved)
+        task_id = (
+            manifest_row["task_id"] if manifest_row
+            else task_id_for_path(resolved, self._r1_catalog)
+        )
         try:
-            optimal_steps = self._r1_catalog.lookup(task_id).optimal_steps
+            optimal_steps = self._r1_catalog.optimal_steps(task_id)
         except KeyError:
-            # Not an R1 task, or no results table is available at all --
-            # R1-comparison is simply off for this task; keep the maze's own
-            # max_steps rather than crashing the whole load.
+            # Not in the results table -- comparison off; keep maze max_steps.
             optimal_steps = 0
             new_spec = raw_spec
         else:
@@ -548,7 +580,7 @@ class MiniGridPlaySession:
     def task_prompt_text(self) -> str:
         return TASK_INSTRUCTION
 
-    def _build_model_view_sections(self) -> list[tuple[str, str]]:
+    def _build_model_view_sections(self, include_history: bool = True) -> list[tuple[str, str]]:
         if self.task_spec is None or self.state is None:
             return []
         obs = self.config.observation
@@ -578,6 +610,9 @@ class MiniGridPlaySession:
         )
         if obs_text:
             sections.append(("Current observation", obs_text))
+
+        if not include_history:
+            return sections
 
         hist = history_text(
             obs,
