@@ -43,8 +43,7 @@ except ImportError:
 from demo.session import MiniGridPlaySession, ProgressEvent, SETTINGS_AXES
 from demo.sounds import DemoSounds, sfx_for_dispatch
 from demo.fx import DemoFx, TurnAnimation
-from demo.compare import R2ResultCatalog
-from demo.r1_tasks import available_play_modes, cycle_play_mode, mujoco_available
+from demo.r1_tasks import PlayModeUnavailable, available_play_modes, cycle_play_mode, mujoco_available
 from demo import icons
 from demo import overlays
 from demo.theme import (
@@ -180,7 +179,6 @@ class MiniGridPlayerUI:
         self.sounds = DemoSounds()
         self.fx = DemoFx()
         self.turn_anim = TurnAnimation()  # 3D views that turn with the agent
-        self.r1_catalog = R2ResultCatalog()
         self.session.task_list_locked = True
 
         self._sync_caption()
@@ -1352,9 +1350,15 @@ class MiniGridPlayerUI:
                 getattr(session, "release", "r2") != "r1"
                 and key == pygame.K_0
             ):
-                cycle_play_mode(session)
+                try:
+                    cycle_play_mode(session)
+                except (PlayModeUnavailable, RuntimeError) as exc:
+                    # The session is back on its previous view; say why and
+                    # keep playing rather than letting the window close.
+                    print(f"Could not switch view: {exc}")
                 self.text_only_scroll = 0
                 self.turn_anim.clear()
+                self._sync_caption()
             return None
 
         if self.show_model_view_overlay:

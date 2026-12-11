@@ -91,11 +91,16 @@ def test_3d_is_refused_cleanly_without_a_renderer(client, monkeypatch):
 def test_text_mode_responses_do_not_grow_with_the_game(client, mode):
     game = _start(client, playMode=mode)
     gid = game["gameId"]
+    # Turning in place reaches no new state, so lift the stall watchdog: the
+    # game must really run 60 moves, not end at the 30-move stall limit.
+    api.registry._games[gid].session._stall = None
     sizes = []
     for i in range(60):
         res = client.post(f"/api/game/{gid}/action", json={"action": "TURN_LEFT" if i % 2 else "TURN_RIGHT"})
         assert res.status_code == 200
         sizes.append(len(res.content))
+    assert res.json()["view"]["stepCount"] == 60
+    assert not res.json()["view"]["done"]
     # Turning in place: the observation text is the same length every step.
     assert max(sizes) <= sizes[0] * 1.2, sizes[::10]
     # The full history is still there, on demand.
@@ -132,3 +137,77 @@ def test_3d_game_started_in_3d_keeps_playing(client):
         view = res.json()["view"]
         assert view["gridImage"].startswith("data:image/png")
         assert "startMapImage" not in view  # sent once per maze, not every move
+
+
+def test_a_failed_start_does_not_evict_a_live_game(client, monkeypatch):
+    game = _start(client)
+    gid = game["gameId"]
+    # Full: the next successful start would evict the oldest game.
+    monkeypatch.setattr(api.registry, "max_games", len(api.registry._games))
+    res = client.post("/api/game/start", json={"taskId": "mech15_no_such_maze"})
+    assert res.status_code == 404
+    res = client.post(f"/api/game/{gid}/action", json={"action": "TURN_LEFT"})
+    assert res.status_code == 200
+
+
+@pytest.mark.parametrize("mode", TEXT_MODES)
+def test_text_modes_get_no_image_effects(client, monkeypatch, mode):
+    called = []
+    monkeypatch.setattr(api, "effects_for_dispatch", lambda *a, **k: called.append(1) or [{"tileImage": "x"}])
+    game = _start(client, playMode=mode)
+    res = client.post(f"/api/game/{game['gameId']}/action", json={"action": "MOVE_FORWARD"})
+    assert res.status_code == 200
+    assert res.json()["effects"] == [] and not called
+    game = _start(client, playMode="2d")
+    client.post(f"/api/game/{game['gameId']}/action", json={"action": "MOVE_FORWARD"})
+    assert called  # pictured views still get them
+
+
+def test_task_list_survives_a_partial_catalog_row(client, monkeypatch):
+    catalog = api.registry.catalog
+    first = _first_task(client)
+    real = type(catalog).lookup
+
+    def lookup(self, tid, modality="2d"):
+        if tid == first:
+            raise KeyError(tid)  # task present, a model row missing
+        return real(self, tid, modality)
+
+    monkeypatch.setattr(type(catalog), "lookup", lookup)
+    res = client.get("/api/game/tasks")
+    assert res.status_code == 200
+    assert len(res.json()["tasks"]) == 14
+
+
+def test_step_cap_does_not_depend_on_the_comparison_rows():
+    from demo.compare import R2ResultCatalog
+
+    catalog = R2ResultCatalog()
+    tid = next(iter(catalog._tasks))
+    catalog._modalities["2d"].pop(tid)  # comparison gone, metadata intact
+    assert catalog.optimal_steps(tid) > 0
+
+
+def test_expired_games_are_closed_on_the_next_request(client):
+    old = _start(client)["gameId"]
+    new = _start(client)["gameId"]
+    api.registry._games[old].last_used = 0
+    assert client.get(f"/api/game/{new}/settings").status_code == 200
+    assert old not in api.registry._games
+    assert client.post(f"/api/game/{old}/action", json={"action": "TURN_LEFT"}).status_code == 404
+
+
+def test_each_game_has_its_own_thread(client):
+    a = _start(client)["gameId"]
+    b = _start(client)["gameId"]
+    assert api.registry._games[a].thread is not api.registry._games[b].thread
+
+
+def test_mechanics15_maze_opened_by_path_finds_its_results():
+    from pathlib import Path
+
+    from demo.compare import R2ResultCatalog, task_id_for_path
+
+    path = Path("ogbench/ogbench/procgen/maze_jsons/M7/18x18_dense_kr_sg_kb_portals_0.json")
+    assert task_id_for_path(path, R2ResultCatalog()) == "mech15_M7_18x18_dense_kr_sg_kb_portals_0"
+    assert task_id_for_path(path) == "r1_M7_18x18_dense_kr_sg_kb_portals_0"

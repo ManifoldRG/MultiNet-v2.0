@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 
 from demo.compare import R1ResultCatalog, R2ResultCatalog, TaskComparison
-from demo.r1_tasks import available_play_modes, canonical_task_id, mujoco_available
+from demo.r1_tasks import available_play_modes, canonical_task_id, comparison_for, mujoco_available
 from demo.session import SETTINGS_AXES, MiniGridPlaySession, TASK_INSTRUCTION
 from demo.theme import recolor_walls
 from interface.action_space import EGOCENTRIC_ACTIONS, valid_actions
@@ -39,17 +39,7 @@ def _start_map_b64(session: MiniGridPlaySession) -> str | None:
 
 
 def _comparison(session: MiniGridPlaySession, catalog) -> TaskComparison | None:
-    """The models' results for this task and mode, or None when the catalog
-    has no row for it (a stale catalog must not fail the request)."""
-    tid = canonical_task_id(session)
-    if tid not in catalog:
-        return None
-    try:
-        if getattr(session, "release", "r2") == "r1":
-            return catalog.lookup(tid)
-        return catalog.lookup(tid, session.play_mode)
-    except KeyError:
-        return None
+    return comparison_for(session, catalog)
 
 
 def serialize_comparison(comparison: TaskComparison) -> dict:

@@ -28,7 +28,7 @@ from gridworld.backends import get_backend
 from gridworld.backends.base import GridState
 from gridworld.actions import MiniGridActions
 
-from demo.compare import R2ResultCatalog, r1_task_id
+from demo.compare import R2ResultCatalog, task_id_for_path
 from demo.theme import GRID_DISPLAY_SIZE
 from interface.config import ExperimentConfig
 from interface.actions_map import nlu_action_to_int
@@ -223,6 +223,11 @@ class MiniGridPlaySession:
                 if task_path is None:
                     task_path = str(self.task_list[0])
 
+        if task_path is None and self.tasks_dir_override is not None:
+            # --tasks-dir alone: start on that folder's first maze.
+            first = discover_tasks_in_dir(self.tasks_dir_override)
+            if first:
+                task_path = str(first[0])
         if task_path is None:
             task_path = "ogbench/ogbench/procgen/maze_jsons/D1/10x10_dense_wrong_ky_kr_sg_kb_0.json"
 
@@ -331,9 +336,12 @@ class MiniGridPlaySession:
 
         raw_spec = TaskSpecification.from_json(str(resolved))
         manifest_row = self.manifest_row_by_path.get(resolved)
-        task_id = manifest_row["task_id"] if manifest_row else r1_task_id(resolved)
+        task_id = (
+            manifest_row["task_id"] if manifest_row
+            else task_id_for_path(resolved, self._r1_catalog)
+        )
         try:
-            optimal_steps = self._r1_catalog.lookup(task_id).optimal_steps
+            optimal_steps = self._r1_catalog.optimal_steps(task_id)
         except KeyError:
             # Not in the results table -- comparison off; keep maze max_steps.
             optimal_steps = 0

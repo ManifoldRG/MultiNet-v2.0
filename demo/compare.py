@@ -73,6 +73,22 @@ def r1_task_id(task_path: Path) -> str:
     return f"r1_{task_path.parent.name}_{task_path.stem}"
 
 
+def mech15_task_id(task_path: Path) -> str:
+    """Canonical Mechanics-15 id: ``mech15_{parent_folder}_{stem}``."""
+    return f"mech15_{task_path.parent.name}_{task_path.stem}"
+
+
+def task_id_for_path(task_path: Path, catalog=None) -> str:
+    """The results-table id for a maze file opened without its manifest row.
+    Mechanics-15 and R1 ids are both derived from the folder and file name;
+    the one the catalog knows wins, and the R1 form is the fallback."""
+    task_path = Path(task_path)
+    for candidate in (mech15_task_id(task_path), r1_task_id(task_path)):
+        if catalog is not None and candidate in catalog:
+            return candidate
+    return r1_task_id(task_path)
+
+
 @dataclass(frozen=True)
 class ModelResult:
     model_id: str
@@ -143,6 +159,10 @@ class R1ResultCatalog:
 
     def __contains__(self, task_id: str) -> bool:
         return task_id in self._by_task
+
+    def optimal_steps(self, task_id: str) -> int:
+        """The maze's shortest solution (KeyError if it is not in the table)."""
+        return self.lookup(task_id).optimal_steps
 
     def lookup(self, task_id: str) -> TaskComparison:
         rows = self._by_task.get(task_id)
@@ -220,6 +240,12 @@ class R2ResultCatalog:
 
     def __contains__(self, task_id: str) -> bool:
         return task_id in self._tasks
+
+    def optimal_steps(self, task_id: str) -> int:
+        """The maze's shortest solution, from the task metadata alone, so a
+        missing comparison row cannot drop the step cap (KeyError if the
+        task is not in the catalog)."""
+        return int(self._tasks[task_id]["optimal_steps"])
 
     def lookup(self, task_id: str, modality: str = "2d") -> TaskComparison:
         rows = self._modalities[modality][task_id]
