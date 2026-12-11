@@ -27,6 +27,7 @@ R3_REPRODUCTION_CONFIGS = (
     "gridworld/fixtures/r3_feedback_ladder/run_config.*.json",
     "gridworld/fixtures/r3_noswitch/run_config.probe_*.json",
     "gridworld/fixtures/r3_noswitch/late/run_config.probe_*.json",
+    "gridworld/fixtures/run_config.r3_*.json",  # R3's own 2D, text and 3D configs (pinned 2026-12-03)
 )
 
 
@@ -92,7 +93,7 @@ def test_episode_stepper_applies_the_run_setting():
 
 def test_r3_reproduction_configs_pin_the_r3_rule():
     paths = [p for pattern in R3_REPRODUCTION_CONFIGS for p in sorted(REPO.glob(pattern))]
-    assert len(paths) == 40  # 18 smoke, 8 Part A, 4 B3, 10 probes
+    assert len(paths) == 43  # 18 smoke, 8 Part A, 4 B3, 10 probes, 3 R3
     for path in paths:
         ec = json.loads(path.read_text())["experiment_config"]
         assert ec.get("death_portal_recovers") is False, path

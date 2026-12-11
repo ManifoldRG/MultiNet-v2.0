@@ -20,10 +20,10 @@ from gridworld.render3d.gl import default_mujoco_gl  # noqa: E402
 # machines (CI). Export MUJOCO_GL=egl yourself for GPU speed.
 default_mujoco_gl()
 
-# The R3 probe maze files are not tracked here; they are generated from the
-# mazes in the ogbench submodule (scripts/r3_mazes.py). Generate them before
-# collection, because some test modules read them at import. Without the
-# submodule checked out, the tests that need them skip (r3_mazes.require).
+# The R3 maze files are not tracked here; they are generated from the ogbench
+# submodule's history (scripts/r3_mazes.py). Generate them before collection,
+# because some test modules read them at import. Where the submodule lacks the
+# as-run commit (shallow clone), the tests that need them skip (r3_mazes.require).
 from scripts import r3_mazes  # noqa: E402
 
 try:

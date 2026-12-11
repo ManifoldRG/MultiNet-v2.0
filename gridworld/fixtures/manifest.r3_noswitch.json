@@ -1,5 +1,5 @@
 {
-  "description": "R3 M11-M14 with the opening switch s0 and gate g0 removed (probe, 2026-11-25). Built by scripts/build_r3_noswitch.py from manifest.r3.json; nothing else changed.",
+  "description": "R3 M11-M14 with the opening switch s0 and gate g0 removed (probe, 2026-11-25). Built by scripts/build_r3_noswitch.py from manifest.r3_as_run.json; nothing else changed.",
   "tasks": [
     {
       "task_id": "25x25_dense_kr_sg_kb_0_noswitch",
