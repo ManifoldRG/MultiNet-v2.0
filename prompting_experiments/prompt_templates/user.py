@@ -2,6 +2,14 @@
 
 CURRENT_IMAGE_PLACEHOLDER = "{current_image}"
 NEXT_ACTION_QUESTION = "What is your next action?"
+# model_notes probe: the instruction (system prompt) and the notes shown back.
+MODEL_NOTES_INSTRUCTION = (
+    "Notes: before your FINAL_OUTPUT line, write one line that starts with NOTES: and holds what you "
+    "want to remember about the maze and your plan (at most 60 words). It replaces your previous "
+    "notes, which are shown to you at the next step."
+)
+MODEL_NOTES_SHOWN = "Your notes from your last step: {notes}"
+MODEL_NOTES_NONE = "(none yet)"
 
 ONE_SHOT_EXAMPLE_INTRO = (
     "Example maze and solution "

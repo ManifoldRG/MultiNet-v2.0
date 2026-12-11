@@ -177,18 +177,22 @@ def test_bad_request_reports_body(monkeypatch):
 
 def test_spend_cap_blocks_after_budget_spent(monkeypatch):
     seen = _capture(monkeypatch)
-    cfg = OpenAIConfig(model="gpt-6-astra", service_tier="flex", spend_cap_usd=0.001)
+    # One call fits: $0 + worst next call ($0.1524: 8k input written at 1.25x
+    # plus 4,096 output at flex rates) <= $0.16. It spends ~$0.0145.
+    cfg = OpenAIConfig(model="gpt-6-astra", service_tier="flex", spend_cap_usd=0.16)
     agent = OpenAIAgent(cfg, api_key="k")
-    agent.generate(_MESSAGES)  # spends ~ $0.0145 > cap
+    agent.generate(_MESSAGES)
     expected = usage_cost_usd(
         {"input_tokens": 1000, "cached_input_tokens": 200, "output_tokens": 400},
         price_for("gpt-6-astra", "flex"),
     )
     assert SPEND.usd == pytest.approx(expected)
-    # The ledger is process-wide: a fresh agent is blocked too, before any request.
+    # The ledger is process-wide: a fresh agent is blocked too, before any request,
+    # because spent + its worst next call would pass the cap.
     with pytest.raises(OpenAISpendCapReached):
         OpenAIAgent(cfg, api_key="k").generate(_MESSAGES)
     assert seen["calls"] == 1
+    assert SPEND.usd <= cfg.spend_cap_usd
 
 
 def test_usage_cost_prices_cached_input_at_cached_rate():

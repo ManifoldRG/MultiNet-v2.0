@@ -1871,7 +1871,12 @@ def test_distributed_upload_rejects_path_traversal_member(tmp_path):
 def test_all_committed_manifest_sources_resolve(manifest):
     """A source-path typo in a committed manifest must fail here, not after
     spinning workers / spending tokens."""
-    for row in load_manifest(manifest):
+    from scripts import r3_mazes
+
+    rows = load_manifest(manifest)
+    if any(str(row.get("source", "")).startswith(r3_mazes.GENERATED) for row in rows):
+        r3_mazes.require()  # these sources are generated from the ogbench submodule, not tracked
+    for row in rows:
         _resolve_source(row, manifest)  # raises FileNotFoundError on a bad path
 
 

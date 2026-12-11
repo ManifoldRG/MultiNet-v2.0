@@ -32,6 +32,15 @@ def is_retryable_error(exc: BaseException) -> bool:
     return False
 
 
+def may_have_billed(exc: BaseException) -> bool:
+    """True when the provider may still have run, and billed, the request that
+    failed: a client-side timeout or a dropped connection. HTTP errors (429,
+    5xx, 529) are answers that replace the completion, so they are not billed."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return False
+    return isinstance(exc, (TimeoutError, socket.timeout, urllib.error.URLError))
+
+
 def retry_after_seconds(exc: BaseException) -> Optional[float]:
     """Parse a numeric ``Retry-After`` header (seconds) if present. The HTTP-date
     form is unsupported and falls back to exponential backoff."""
@@ -66,16 +75,20 @@ def call_with_retry(
     max_delay: float = 60.0,
     sleep: Callable[[float], None] = time.sleep,
     rand: Callable[[], float] = random.random,
+    on_retry: Optional[Callable[[BaseException, int], None]] = None,
 ) -> T:
     """Call ``do_request`` with up to ``max_attempts`` tries, sleeping with
     exponential backoff (or the server's Retry-After) between retryable failures.
     Re-raises the last exception once attempts are exhausted or it is not
-    retryable."""
+    retryable. ``on_retry(exc, attempt)`` runs before each retry, so callers can
+    count retries and reserve spend for attempts that may have been billed."""
     for attempt in range(1, max_attempts + 1):
         try:
             return do_request()
         except Exception as exc:
             if attempt >= max_attempts or not is_retryable_error(exc):
                 raise
+            if on_retry is not None:
+                on_retry(exc, attempt)
             sleep(_backoff_delay(exc, attempt, base_delay, max_delay, rand))
     raise AssertionError("unreachable")  # pragma: no cover

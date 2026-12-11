@@ -40,6 +40,30 @@ class ExperimentConfig:
     action_space: Literal["egocentric", "cardinal"] = "egocentric"
     feedback: Literal["minimal", "standard", "causal"] = "minimal"
     progress_stall_k: Optional[int] = None
+    # Probe-only hidden step budget: end the episode (end_reason "probe_budget")
+    # once this many env steps are used. Never shown to the model: the prompt's
+    # "Moves remaining" still counts down from the task's max_steps.
+    probe_step_budget: Optional[int] = None
+    # Probe-only prompt additions, all off by default (and then left out of
+    # to_dict, so existing plan hashes are unchanged):
+    # - system_note: one line appended to the system prompt after its action list;
+    # - image_history_feedback: image views show each history step's Feedback
+    #   line, as the text view already does;
+    # - model_notes: the model writes a NOTES line each step and sees its latest
+    #   notes at the next step.
+    system_note: Optional[str] = None
+    # Probe-only stop rule: end the episode (end_reason "probe_decision") as soon
+    # as any of these door ids is open, e.g. ["DB", "DB2"] to stop at the
+    # exclusive-key decision. Left out of to_dict when unset.
+    probe_stop_on_doors: Optional[list] = None
+    # Stuck rule. None: the runtime default (gridworld.world_model.
+    # DEATH_PORTAL_RECOVERS_DEFAULT, r3_mazes' rule: a reachable death portal
+    # counts as recovery). False: the R3 rule (death portals are walls), which R3,
+    # its probes and the frontier smoke ran with; their configs pin it. Left out of
+    # to_dict when unset.
+    death_portal_recovers: Optional[bool] = None
+    image_history_feedback: bool = False
+    model_notes: bool = False
 
     def __post_init__(self) -> None:
         hints = get_type_hints(type(self))
@@ -51,6 +75,20 @@ class ExperimentConfig:
             value = getattr(self, f.name)
             if value not in allowed:
                 raise ValueError(f"{f.name} must be one of {allowed}, got {value!r}")
+        if self.system_note is not None and (not isinstance(self.system_note, str) or not self.system_note.strip()):
+            raise ValueError(f"system_note must be None or a non-empty string, got {self.system_note!r}")
+        doors = self.probe_stop_on_doors
+        if doors is not None and (not isinstance(doors, (list, tuple)) or not doors
+                                  or not all(isinstance(d, str) and d for d in doors)):
+            raise ValueError(f"probe_stop_on_doors must be None or a non-empty list of door ids, got {doors!r}")
+        if self.death_portal_recovers is not None and not isinstance(self.death_portal_recovers, bool):
+            raise ValueError(f"death_portal_recovers must be None or a bool, got {self.death_portal_recovers!r}")
+        for name in ("image_history_feedback", "model_notes"):
+            if not isinstance(getattr(self, name), bool):
+                raise ValueError(f"{name} must be a bool, got {getattr(self, name)!r}")
+        b = self.probe_step_budget
+        if b is not None and (isinstance(b, bool) or not isinstance(b, int) or b <= 0):
+            raise ValueError(f"probe_step_budget must be None or a positive int, got {b!r}")
         k = self.progress_stall_k
         if k is not None and (isinstance(k, bool) or not isinstance(k, int) or k <= 0):
             raise ValueError(
@@ -75,7 +113,16 @@ class ExperimentConfig:
             )
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        # Probe-only field: left out when unset so every existing config (and its
+        # inputs/plan hashes) serialises exactly as before the field existed.
+        if d.get("probe_step_budget") is None:
+            d.pop("probe_step_budget", None)
+        for key, off in (("system_note", None), ("image_history_feedback", False), ("model_notes", False),
+                         ("probe_stop_on_doors", None), ("death_portal_recovers", None)):
+            if d.get(key) == off:
+                d.pop(key, None)
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "ExperimentConfig":

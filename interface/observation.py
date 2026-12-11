@@ -496,6 +496,7 @@ def history_content_blocks(
     *,
     n: int = 3,
     cache_breakpoints: bool = False,
+    feedback: bool = False,
 ) -> list[dict]:
     if observation not in ("image_only", "image_text"):
         return []
@@ -527,6 +528,9 @@ def history_content_blocks(
                 action=_history_record_action(rec),
             )
         )
+        if feedback:
+            # The outcome line the text view shows for the same step.
+            text += f"Feedback: {rec.get('prompt_feedback', '')}\n"
         text_block_indices[id(rec)] = len(blocks) + 1
         blocks.append({"type": "text", "text": text})
 
