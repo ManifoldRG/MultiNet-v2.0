@@ -95,3 +95,20 @@ def get_backend(name: str, **kwargs) -> AbstractGridBackend:
         state_kwargs = kwargs.pop("state_backend_kwargs", None) or {}
         return Mujoco3DBackend(get_backend(state_name, **state_kwargs), **kwargs)
     raise ValueError(f"Unknown backend: {name}")
+
+
+def apply_stuck_rule(backend, death_portal_recovers) -> None:
+    """Set the stuck rule (ExperimentConfig.death_portal_recovers) on a backend.
+
+    None leaves the runtime default. A 3D backend forwards to the 2D state
+    backend that runs the rules. Fails closed if the backend cannot take the rule.
+    """
+    if death_portal_recovers is None:
+        return
+    inner = getattr(backend, "state_backend", backend)
+    if not hasattr(inner, "death_portal_recovers"):
+        raise ValueError(f"{type(inner).__name__} cannot set the stuck rule (death_portal_recovers)")
+    inner.death_portal_recovers = bool(death_portal_recovers)
+    env = getattr(inner, "env", None)  # an env already built keeps the rule too
+    if env is not None:
+        env.death_portal_recovers = bool(death_portal_recovers)

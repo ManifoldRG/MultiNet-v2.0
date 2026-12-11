@@ -1,0 +1,39 @@
+{
+  "description": "R3 no-switch probe A2: gpt6_astra on 25x25_dense_kr_sg_kb_planning_drop_0_noswitch, 2D, hidden step budget 150. Same cell as run_config.r3_2d.json; only the maze (s0/g0 removed), the hidden budget and the spend cap differ.",
+  "manifest": "gridworld/fixtures/manifest.r3_noswitch.json",
+  "experiment_config": {
+    "prompting": "minimal",
+    "observation": "image_only",
+    "context_window": "full",
+    "chat_history": "stateless",
+    "in_context_learning": "zero_shot",
+    "action_space": "egocentric",
+    "querying": "step_by_step",
+    "progress_stall_k": 30,
+    "prompt_cache": true,
+    "probe_step_budget": 150,
+    "death_portal_recovers": false
+  },
+  "models": {
+    "gpt6_astra": {
+      "provider": "openai",
+      "model": "gpt-6-astra",
+      "max_tokens": 64000,
+      "reasoning_effort": "xhigh",
+      "service_tier": "flex",
+      "image_detail": "high",
+      "enable_prompt_cache": true,
+      "timeout": 1800,
+      "max_attempts": 30,
+      "spend_cap_usd": "SET_BEFORE_LAUNCH: <model hard cap minus actual spend so far, minus one-call margin>",
+      "group": "openai-api",
+      "worker_count": 1,
+      "worker_role": "worker",
+      "worker_concurrency": 1,
+      "max_in_flight": 1,
+      "tasks": [
+        "25x25_dense_kr_sg_kb_planning_drop_0_noswitch"
+      ]
+    }
+  }
+}
