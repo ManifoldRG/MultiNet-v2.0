@@ -147,6 +147,11 @@ def test_text_modes_report_move_and_stall_budget():
     assert f"Moves remaining: {remaining}." in text
     assert "Moves remaining until stall: 30." in text
     assert "the episode will be terminated due to a stall" in text
+    # The stall count ignores tile rotation, phases, timers and freezing, so the line
+    # must not say that a state change keeps the episode alive.
+    assert ("Moves remaining until stall: 30. If you make no progress for that many steps, "
+            "the episode will be terminated due to a stall.") in text
+    assert "state change" not in text
     image_only = current_observation_text(
         "image_only", spec, state, include_description=True, stall_remaining=30
     )

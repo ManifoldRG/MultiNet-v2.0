@@ -129,7 +129,7 @@ def test_noswitch_variants_only_drop_s0_g0():
         pytest.skip("variants not built (scripts/build_r3_noswitch.py)")
     for t in json.loads(man.read_text())["tasks"]:
         v = json.loads((REPO / t["source"]).read_text())
-        orig_src = json.loads((REPO / "gridworld/fixtures/manifest.r3.json").read_text())
+        orig_src = json.loads((REPO / "gridworld/fixtures/manifest.r3_as_run.json").read_text())
         src = next(o for o in orig_src["tasks"] if o["task_id"] == t["variant_of"])["source"]
         o = json.loads((REPO / src).read_text())
         mo, mv = o["mechanisms"], v["mechanisms"]

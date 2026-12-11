@@ -101,8 +101,10 @@ gridworld/fixtures/r3_noswitch/report.json
 gridworld/fixtures/r3_noswitch/short/report.json
 gridworld/fixtures/r3_noswitch/corridor_cuts.json
 
-# R3 probe maze files generated from the ogbench submodule by scripts/r3_mazes.py.
-# No M11-M14 maze JSON is tracked in this repo; the mazes live only in the maze repo.
+# R3 maze files generated from the ogbench submodule by scripts/r3_mazes.py. No
+# M11-M14 maze JSON is tracked in this repo; the mazes live only in the maze repo.
+gridworld/fixtures/r3_as_run/
+gridworld/fixtures/r3_opening/
 gridworld/fixtures/r3_noswitch/25x25_*.json
 gridworld/fixtures/r3_noswitch/short/
 gridworld/fixtures/r3_noswitch/late/25x25_*.json
