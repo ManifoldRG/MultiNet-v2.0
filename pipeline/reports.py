@@ -34,12 +34,24 @@ def _median(values: list[float]) -> Optional[float]:
     return float(statistics.median(values)) if values else None
 
 
+def _model_outcomes(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rows the model ended. A row stopped by the harness (``infra_stop``: spend
+    cap, transport error, killed process) is an unfinished measurement, not a failure."""
+    return [r for r in rows if not r.get("infra_stop")]
+
+
 def _group_success(rows: Iterable[dict[str, Any]], key: str) -> dict[str, dict[str, float]]:
     buckets: dict[str, list[bool]] = defaultdict(list)
+    stopped: dict[str, int] = defaultdict(int)
     for row in rows:
+        if row.get("infra_stop"):
+            stopped[str(row.get(key))] += 1
+            buckets.setdefault(str(row.get(key)), [])
+            continue
         buckets[str(row.get(key))].append(bool(row.get("success")))
     return {
-        name: {"n": len(flags), "success_rate": _mean([float(f) for f in flags])}
+        name: {"n": len(flags), "success_rate": _mean([float(f) for f in flags]),
+               **({"n_infra_stop": stopped[name]} if stopped.get(name) else {})}
         for name, flags in buckets.items()
     }
 
@@ -212,7 +224,12 @@ def mechanism_ordering_pairs(
 def _summary(
     rows: list[dict[str, Any]], composites: dict[tuple, Optional[float]]
 ) -> dict[str, Any]:
-    """Aggregate model-performance metrics over a set of run rows."""
+    """Aggregate model-performance metrics over a set of run rows. Rows the
+    harness stopped are counted in ``n_infra_stop`` and left out of the rest,
+    except ``tokens_total``, which is what was paid for."""
+    paid = [int(r["tokens"]) for r in rows if r.get("tokens") is not None]
+    n_infra_stop = len(rows) - len(_model_outcomes(rows))
+    rows = _model_outcomes(rows)
     opt = [
         float(r["optimality_ratio"])
         for r in rows
@@ -229,8 +246,9 @@ def _summary(
         "optimality_ratio_median": _median(opt),
         "steps_mean": _mean([float(r["steps"]) for r in rows if r.get("steps") is not None]),
         "tokens_mean": _mean([float(t) for t in tokens]),
-        "tokens_total": float(sum(tokens)) if tokens else None,
+        "tokens_total": float(sum(paid)) if paid else None,
         "composite_mean": _mean([float(c) for c in comps]),
+        "n_infra_stop": n_infra_stop,
     }
 
 
@@ -274,6 +292,7 @@ def model_report(
                 "prompt_variant": r.get("prompt_variant"),
                 "seed": r.get("seed"),
                 "success": bool(r.get("success")),
+                "infra_stop": r.get("infra_stop"),
                 "steps": r.get("steps"),
                 "optimal_steps": r.get("optimal_steps"),
                 "optimality_ratio": r.get("optimality_ratio"),

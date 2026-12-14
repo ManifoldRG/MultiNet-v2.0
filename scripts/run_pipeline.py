@@ -787,6 +787,16 @@ def _run_one_unit(
         sidecar = _load_json_object_if_valid(prep.sidecar_path)
         if sidecar is not None and sidecar.get("inputs_hash") == prep.expected_hash:
             episode = _load_json_object_if_valid(prep.episode_path)
+            stopped = episode_metrics.infra_stop_kind((episode or {}).get("end_reason"))
+            if stopped:
+                # Never spent on twice without being asked: the stored episode is
+                # kept and its row is flagged, not counted as a model failure.
+                print(
+                    f"NOT re-running {task_id} model {model_name} seed {seed}: its stored episode was stopped "
+                    f"by the harness ({stopped}: {str(episode.get('end_reason'))[:120]}). The row is flagged "
+                    "infra_stop; continue it with scripts/resume_from_archive.py or run it again on purpose.",
+                    flush=True,
+                )
 
     if episode is None:
         print(

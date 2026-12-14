@@ -90,3 +90,39 @@ def test_a_running_worker_ships_its_checkpoint_with_the_heartbeat(tmp_path, scor
     assert units(store)[0]["status"] == "verified"
     # The shipped copy stays until a requeue files it with the attempt it belongs to.
     assert store.partial_path(unit["unit_id"]).exists()
+
+
+def test_a_harness_stop_is_flagged_and_left_out_of_success_rates(tmp_path, scored, transport, capsys):
+    from pipeline import reports
+    from pipeline.episode_metrics import infra_stop_kind
+
+    assert infra_stop_kind("agent_error:ClaudeSpendCapReached: Claude spend cap $85.00 reached") == "spend_cap"
+    assert infra_stop_kind("agent_error:RuntimeError: Anthropic API HTTP 400: ... reached your specified "
+                           "API usage limits") == "spend_cap"
+    assert infra_stop_kind("agent_error:RemoteDisconnected: closed") == "agent_error"
+    assert infra_stop_kind("agent_error:ProcessKilled: recovered from the last checkpoint") == "agent_error"
+    assert infra_stop_kind("harness_error:RuntimeError: render failed") == "harness_error"
+    assert infra_stop_kind("resume_interrupted:max_new_queries(200)") == "resume_interrupted"
+    assert all(infra_stop_kind(r) is None for r in ("success", "stalled", "max_steps", "parse_failed", "stuck", None))
+
+    # A capped episode: its run row says so, and the coordinator records it as cap_hit.
+    store, plan = prepare(tmp_path, scored, {"fable": fable(tasks=TASKS[:1])}, total_cap=100)
+    work(store, tmp_path, "w", "fable")
+    dist.finalize_job(artifacts_root=tmp_path / "coord", allow_partial=True)
+    (row,) = [json.loads(l) for l in (tmp_path / "coord" / "episode_runs.jsonl").read_text().splitlines()]
+    assert row["infra_stop"] == "spend_cap" and row["success"] is False and units(store)[0]["outcome"] == "cap_hit"
+
+    rows = [dict(row, success=True, infra_stop=None), dict(row, success=False, infra_stop=None), row]
+    overall = reports.model_report(rows, {}, row["agent_or_model"], "r")["overall"]
+    assert (overall["n"], overall["success_rate"], overall["n_infra_stop"]) == (2, 0.5, 1)
+    assert overall["tokens_total"] == 3 * row["tokens"]  # what was paid for, capped row included
+    by_model = reports.scoring_calibration_summary(rows, {}, {})["success_rate_by_model"][row["agent_or_model"]]
+    assert by_model == {"n": 2, "success_rate": 0.5, "n_infra_stop": 1}
+
+    # The serial path keeps a harness-stopped episode instead of paying for it again, and says so.
+    payload = dict(plan["units"][0], **store._unit_payload(plan, plan["units"][0]))
+    payload.pop("budget", None)
+    n = len(transport.calls)
+    capsys.readouterr()
+    dist.run_assigned_unit(payload, artifacts_root=tmp_path / "w")
+    assert len(transport.calls) == n and "NOT re-running" in capsys.readouterr().out

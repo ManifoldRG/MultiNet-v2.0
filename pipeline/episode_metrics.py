@@ -195,6 +195,25 @@ def build_metrics(
     }
 
 
+def infra_stop_kind(end_reason: Any) -> Optional[str]:
+    """Why the harness, not the model, ended the episode; None for a model outcome.
+
+    ``spend_cap`` (the episode's or the account's money limit), ``agent_error``
+    (transport or provider failure, a killed process), ``harness_error`` (the
+    environment step, render or prompt build raised), ``resume_interrupted``.
+    Such a row is an unfinished measurement: it carries ``success: false`` but
+    says nothing about the model, and aggregates leave it out of success rates."""
+    reason = str(end_reason or "")
+    if reason.startswith("agent_error:"):
+        money = ("SpendCapReached", "usage limits", "insufficient_quota", "billing")
+        return "spend_cap" if any(m in reason for m in money) else "agent_error"
+    if reason.startswith("harness_error:"):
+        return "harness_error"
+    if reason.startswith("resume_interrupted:"):
+        return "resume_interrupted"
+    return None
+
+
 def _end_reason_flags(end_reason: Any) -> tuple[bool, bool]:
     """Map the runner's ``end_reason`` vocabulary to (terminated, truncated).
 
@@ -269,6 +288,7 @@ def build_run_row(
         "failure_point": metrics["failure_point"],
         "tokens": episode_token_count(episode),
         "raw_output_ref": raw_output_ref,
+        "infra_stop": infra_stop_kind(episode.get("end_reason")),
     }
 
 

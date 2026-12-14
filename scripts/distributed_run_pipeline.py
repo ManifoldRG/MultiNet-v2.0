@@ -99,10 +99,12 @@ def pause_path(artifacts_root: str | Path) -> Path:
 
 
 def _episode_outcome(end_reason: Any) -> str:
-    reason = str(end_reason or "")
-    if not reason.startswith("agent_error:"):
+    kind = episode_metrics.infra_stop_kind(end_reason)
+    if kind is None:
         return "completed"
-    return "cap_hit" if "SpendCapReached" in reason else "agent_error"
+    # The episode's own cap is an expected stop; anything else (the account's
+    # limit, a transport or harness failure) halts assignment for the operator.
+    return "cap_hit" if "SpendCapReached" in str(end_reason) else "agent_error"
 
 
 def _attempt_charge_usd(unit_state: dict[str, Any]) -> float:
