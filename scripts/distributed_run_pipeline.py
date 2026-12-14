@@ -106,7 +106,9 @@ def _episode_outcome(end_reason: Any) -> str:
         return "completed"
     # The episode's own cap is an expected stop; anything else (the account's
     # limit, a transport or harness failure) halts assignment for the operator.
-    return "cap_hit" if "SpendCapReached" in str(end_reason) else "agent_error"
+    # A cap reached while retrying lost attempts is a transport failure near the
+    # cap, not the expected stop: it halts like any other agent error.
+    return "cap_hit" if kind == "spend_cap" and "SpendCapReached:" in str(end_reason) else "agent_error"
 
 
 def _attempt_charge_usd(unit_state: dict[str, Any]) -> float:

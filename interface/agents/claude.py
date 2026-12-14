@@ -428,6 +428,12 @@ class ClaudeSpendCapReached(RuntimeError):
     """Raised before a request once the process-wide Claude spend cap is reached."""
 
 
+class ClaudeSpendCapReachedWhileRetrying(ClaudeSpendCapReached):
+    """Retrying stopped because the holds for lost attempts (each may be billed)
+    plus one more attempt would pass the cap. Unlike the plain cap stop this is a
+    transport failure: the holds stay on the ledger and the stop is not routine."""
+
+
 @dataclass
 class ClaudeAnthropicConfig:
     model: str = DEFAULT_CLAUDE_MODEL
@@ -585,7 +591,7 @@ class ClaudeAnthropicAgent:
                 self._spend.add(reserve)
                 reserved[0] += reserve
                 if self._spend.usd + reserve > cap:
-                    raise ClaudeSpendCapReached(
+                    raise ClaudeSpendCapReachedWhileRetrying(
                         f"Claude spend cap ${cap:.2f} reached while retrying: ${self._spend.usd:.2f} is held "
                         f"(including {attempt} lost attempt(s) that may be billed); refusing another attempt."
                     ) from exc

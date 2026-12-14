@@ -242,8 +242,9 @@ def test_lost_attempts_are_charged_and_cannot_carry_the_ledger_past_the_cap(monk
     # Timeouts without end: the holds and the cap gate work together, retrying stops under the cap.
     failures[:] = [socket.timeout("read timed out") for _ in range(59)]
     before, n = agent.spend_usd, len(sent)
-    with pytest.raises(stop, match="while retrying"):
+    with pytest.raises(stop, match="while retrying") as stopped:
         agent.generate([{"role": "user", "content": "hi"}])
+    assert type(stopped.value).__name__.endswith("SpendCapReachedWhileRetrying")  # not the routine cap stop
     lost = len(sent) - n
     assert 1 <= lost < 59 and agent.spend_usd == pytest.approx(before + lost * reserve)  # holds stay
     assert agent.spend_usd <= 225.0 < agent.spend_usd + reserve

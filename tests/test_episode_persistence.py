@@ -100,6 +100,14 @@ def test_a_harness_stop_is_flagged_and_left_out_of_success_rates(tmp_path, score
     assert infra_stop_kind("agent_error:RuntimeError: Anthropic API HTTP 400: ... reached your specified "
                            "API usage limits") == "spend_cap"
     assert infra_stop_kind("agent_error:RemoteDisconnected: closed") == "agent_error"
+    retrying = "agent_error:ClaudeSpendCapReachedWhileRetrying: Claude spend cap $225.00 reached while retrying"
+    assert infra_stop_kind(retrying) == "transport_at_cap"
+    # The coordinator: the episode's own cap is the expected stop; a cap reached while
+    # retrying lost attempts, or the account's limit, halts like any agent error.
+    assert dist._episode_outcome("agent_error:ClaudeSpendCapReached: Claude spend cap $85.00 reached") == "cap_hit"
+    assert dist._episode_outcome("agent_error:OpenAISpendCapReached: OpenAI spend cap $10.00 reached") == "cap_hit"
+    assert dist._episode_outcome(retrying) == "agent_error"
+    assert dist._episode_outcome("agent_error:RuntimeError: Anthropic API HTTP 400: usage limits") == "agent_error"
     assert infra_stop_kind("agent_error:ProcessKilled: recovered from the last checkpoint") == "agent_error"
     assert infra_stop_kind("harness_error:RuntimeError: render failed") == "harness_error"
     assert infra_stop_kind("resume_interrupted:max_new_queries(200)") == "resume_interrupted"
