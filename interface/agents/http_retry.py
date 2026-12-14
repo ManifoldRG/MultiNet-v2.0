@@ -7,6 +7,7 @@ already spent. Non-retryable errors (auth, bad request) propagate immediately.
 
 from __future__ import annotations
 
+import http.client
 import random
 import socket
 import time
@@ -20,6 +21,9 @@ T = TypeVar("T")
 _RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504, 529})
 
 
+_DROPPED_CONNECTION = (http.client.HTTPException, ConnectionError)
+
+
 def is_retryable_error(exc: BaseException) -> bool:
     """True for transient failures worth retrying. HTTPError is checked before
     URLError because it is a subclass."""
@@ -29,7 +33,9 @@ def is_retryable_error(exc: BaseException) -> bool:
         return True
     if isinstance(exc, urllib.error.URLError):
         return True
-    return False
+    # A connection dropped while the reply was being read is raised bare, not as a
+    # URLError: RemoteDisconnected / IncompleteRead (HTTPException), ConnectionResetError.
+    return isinstance(exc, _DROPPED_CONNECTION)
 
 
 def may_have_billed(exc: BaseException) -> bool:
@@ -38,7 +44,7 @@ def may_have_billed(exc: BaseException) -> bool:
     5xx, 529) are answers that replace the completion, so they are not billed."""
     if isinstance(exc, urllib.error.HTTPError):
         return False
-    return isinstance(exc, (TimeoutError, socket.timeout, urllib.error.URLError))
+    return isinstance(exc, (TimeoutError, socket.timeout, urllib.error.URLError) + _DROPPED_CONNECTION)
 
 
 def retry_after_seconds(exc: BaseException) -> Optional[float]:

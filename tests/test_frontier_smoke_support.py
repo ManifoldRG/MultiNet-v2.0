@@ -86,7 +86,8 @@ def test_openai_timeout_retry_reserves_a_worst_case_call(monkeypatch):
     reserve = agent.worst_next_call_usd()
     reply = agent.generate(MSGS)
     assert reply.meta["http_retries"] == ["TimeoutError"]  # socket.timeout is TimeoutError
-    assert oa.SPEND.usd == pytest.approx(reserve + (1000 * 8 + 400 * 40) / 1e6)
+    # The hold for the lost attempt is released once the retried call returns its usage.
+    assert oa.SPEND.usd == pytest.approx((1000 * 8 + 400 * 40) / 1e6)
     oa.SPEND.reset()
 
 
@@ -96,6 +97,26 @@ def test_may_have_billed():
     assert may_have_billed(socket.timeout())
     assert may_have_billed(urllib.error.URLError("reset"))
     assert not may_have_billed(urllib.error.HTTPError("u", 529, "overloaded", {}, None))
+
+
+def test_a_connection_dropped_mid_reply_is_retried_and_may_have_billed():
+    import http.client
+
+    from interface.agents.http_retry import call_with_retry, is_retryable_error
+
+    dropped = [http.client.RemoteDisconnected("closed"), ConnectionResetError(104, "reset"),
+               http.client.IncompleteRead(b"{", 10)]
+    assert all(is_retryable_error(e) and may_have_billed(e) for e in dropped)
+    assert not is_retryable_error(ValueError("bad body"))
+    todo, lost = list(dropped), []
+
+    def request():
+        if todo:
+            raise todo.pop(0)
+        return "reply"
+
+    assert call_with_retry(request, sleep=lambda s: None, on_retry=lambda e, n: lost.append(n)) == "reply"
+    assert lost == [1, 2, 3]
 
 
 def test_claude_fable_worst_call_and_price():
@@ -118,8 +139,11 @@ def test_claude_response_meta():
 def test_claude_timeout_retry_reserves_a_worst_case_call(monkeypatch):
     claude_mod.CLAUDE_SPEND.reset()
 
+    held = []
+
     def fake_post(*a, on_retry=None, **k):
         on_retry(socket.timeout("read timed out"), 1)
+        held.append(claude_mod.CLAUDE_SPEND.usd)
         return Reply(text="FINAL_OUTPUT: TURN_LEFT", usage={"input_tokens": 0, "output_tokens": 1000},
                      meta={"http_retries": ["timeout"]})
 
@@ -129,8 +153,45 @@ def test_claude_timeout_retry_reserves_a_worst_case_call(monkeypatch):
         api_key="x")
     reserve = agent.worst_next_call_usd()
     agent.generate([{"role": "user", "content": "hi"}])
-    assert claude_mod.CLAUDE_SPEND.usd == pytest.approx(reserve + 1000 * 40 / 1e6)
+    # Held while the call is open, released when it returns with its real usage.
+    assert held == [pytest.approx(reserve)]
+    assert claude_mod.CLAUDE_SPEND.usd == pytest.approx(1000 * 40 / 1e6) == pytest.approx(agent.spend_usd)
     claude_mod.CLAUDE_SPEND.reset()
+
+
+@pytest.mark.parametrize("provider", ["claude", "openai"])
+def test_timeouts_cannot_carry_the_ledger_past_the_cap(monkeypatch, provider):
+    """Seven timeouts of one call each held a worst case and were never released:
+    a ledger at $200 ended at $243.90 against a $225 cap for a $0.45 call."""
+    if provider == "claude":
+        agent = claude_mod.ClaudeAnthropicAgent(
+            config=claude_mod.ClaudeAnthropicConfig(model="claude-fable-5-2", max_tokens=64000, spend_cap_usd=225.0),
+            api_key="x")
+        stop, patch = claude_mod.ClaudeSpendCapReached, (claude_mod, "_post_messages")
+        ok = lambda: Reply(text="x", usage={"input_tokens": 0, "output_tokens": 11250})  # noqa: E731
+    else:
+        agent = oa.OpenAIAgent(config=oa.OpenAIConfig(model="gpt-6.2-astra", max_tokens=64000, spend_cap_usd=225.0),
+                               api_key="x")
+        stop, patch = oa.OpenAISpendCapReached, (oa.OpenAIAgent, "_post")
+        ok = lambda: ({"model": "gpt-6.2-astra", "choices": [{"message": {"content": "x"}, "finish_reason": "stop"}],  # noqa: E731
+                       "usage": {"prompt_tokens": 0, "completion_tokens": 11250}}, {})
+    agent.use_private_ledger()
+    agent._spend.add(200.0)
+    reserve = agent.worst_next_call_usd()
+    timeouts = [3]
+
+    def post(*a, on_retry=None, **k):
+        for n in range(timeouts[0]):
+            on_retry(socket.timeout("read timed out"), n + 1)
+        return ok()
+
+    monkeypatch.setattr(*patch, post)
+    agent.generate([{"role": "user", "content": "hi"}])
+    assert agent.spend_usd == pytest.approx(200.45)  # three lost attempts held, then released
+    timeouts[0] = 50
+    with pytest.raises(stop, match="while retrying"):
+        agent.generate([{"role": "user", "content": "hi"}])
+    assert agent.spend_usd <= 225.0 and agent.spend_usd + reserve > 225.0  # holds stay: the call never returned
 
 
 def test_nl_text_shows_a_closed_gate_as_closed():
