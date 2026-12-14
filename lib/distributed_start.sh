@@ -30,9 +30,26 @@ seed_prescored_tasks() {  # uses globals COORD ZONE RUN_ID [PRESCORED_TASKS]
         "mkdir -p ~/MultiNet-v2.0/artifacts/$RUN_ID && tar -x -C ~/MultiNet-v2.0/artifacts/$RUN_ID"
 }
 
-start_coordinator() {  # uses globals COORD ZONE RUN_ID RUN_CONFIG MANIFEST DIFFICULTY_MAX [SEEDS] [CONDITIONS] [PROMPT_VARIANT] [PRESCORED_TASKS]
+# Optional SHIP_RUN_CONFIG=1: RUN_CONFIG is a file generated for this launch (not in
+# the synced tree), so copy it to the coordinator and prepare from that copy. Echoes
+# the path the coordinator should prepare from.
+ship_run_config() {  # uses globals COORD ZONE RUN_ID RUN_CONFIG [SHIP_RUN_CONFIG]
+  if [[ -z "${SHIP_RUN_CONFIG:-}" ]]; then echo "$RUN_CONFIG"; return 0; fi
+  [[ -f "$RUN_CONFIG" ]] || { echo "SHIP_RUN_CONFIG: no file at RUN_CONFIG=$RUN_CONFIG" >&2; return 1; }
+  local remote="artifacts/$RUN_ID/run_config.launch.json"
+  gcloud compute ssh "$COORD" --zone "$ZONE" --command \
+    "mkdir -p ~/MultiNet-v2.0/artifacts/$RUN_ID && cat > ~/MultiNet-v2.0/$remote" < "$RUN_CONFIG" >&2 || return 1
+  echo "$remote"
+}
+
+# Budgeted jobs (scripts/distributed_run_pipeline.py, "Budgeted jobs"): TOTAL_CAP_USD
+# turns the mode on; ASSIGN_WINDOW_SECONDS stops new units being handed out near the
+# run-duration floor; REQUIRE_PRESCORED=1 makes prepare fail instead of solving a maze.
+start_coordinator() {  # uses globals COORD ZONE RUN_ID RUN_CONFIG MANIFEST DIFFICULTY_MAX [SEEDS] [CONDITIONS] [PROMPT_VARIANT] [PRESCORED_TASKS] [SHIP_RUN_CONFIG] [TOTAL_CAP_USD] [ASSIGN_WINDOW_SECONDS] [REQUIRE_PRESCORED]
   [[ -n "${DIFFICULTY_MAX:-}" ]] || { echo "DIFFICULTY_MAX is required (no default; see require_difficulty_max)" >&2; return 1; }
   seed_prescored_tasks || return 1
+  local remote_run_config
+  remote_run_config="$(ship_run_config)" || return 1
   local seeds="${SEEDS:-0}" diff="$DIFFICULTY_MAX"
   # Conditional sweeps: --conditions is required (run_pipeline's H1/H2 guard
   # rejects a mispaired prepare) and --prompt-variant selects one dedup variant.
@@ -44,7 +61,7 @@ start_coordinator() {  # uses globals COORD ZONE RUN_ID RUN_CONFIG MANIFEST DIFF
   # run_pipeline's default.
   local stale_after="${STALE_AFTER_SECONDS:-}"
   gcloud compute ssh "$COORD" --zone "$ZONE" \
-    --command "RUN_ID='$RUN_ID' RUN_CONFIG='$RUN_CONFIG' MANIFEST='$MANIFEST' SEEDS='$seeds' DIFFICULTY_MAX='$diff' CONDITIONS='$conditions' PROMPT_VARIANT='$prompt_variant' STALE_AFTER='$stale_after' bash -s" <<'REMOTE'
+    --command "RUN_ID='$RUN_ID' RUN_CONFIG='$remote_run_config' MANIFEST='$MANIFEST' SEEDS='$seeds' DIFFICULTY_MAX='$diff' CONDITIONS='$conditions' PROMPT_VARIANT='$prompt_variant' STALE_AFTER='$stale_after' TOTAL_CAP_USD='${TOTAL_CAP_USD:-}' ASSIGN_WINDOW_SECONDS='${ASSIGN_WINDOW_SECONDS:-}' REQUIRE_PRESCORED='${REQUIRE_PRESCORED:-}' bash -s" <<'REMOTE'
 set -euo pipefail
 cd ~/MultiNet-v2.0
 source .venv-multinet/bin/activate
@@ -75,6 +92,9 @@ mkdir -p "artifacts/$RUN_ID"
 prepare_args=()
 [[ -n "${CONDITIONS:-}" ]] && prepare_args+=(--conditions "$CONDITIONS")
 [[ -n "${PROMPT_VARIANT:-}" ]] && prepare_args+=(--prompt-variant "$PROMPT_VARIANT")
+[[ -n "${TOTAL_CAP_USD:-}" ]] && prepare_args+=(--total-cap-usd "$TOTAL_CAP_USD")
+[[ -n "${ASSIGN_WINDOW_SECONDS:-}" ]] && prepare_args+=(--assign-window-seconds "$ASSIGN_WINDOW_SECONDS")
+[[ "${REQUIRE_PRESCORED:-}" == "1" ]] && prepare_args+=(--require-prescored)
 python -m scripts.run_pipeline \
   --distributed-role coordinator-prepare \
   --run-config "$RUN_CONFIG" \

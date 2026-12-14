@@ -471,6 +471,22 @@ class ClaudeAnthropicAgent:
     _last_input_tokens: int = field(default=0, init=False)
     _calls: int = field(default=0, init=False)
     _own_usd: float = field(default=0.0, init=False)
+    # None: the process-wide ledger (CLAUDE_SPEND). use_private_ledger() gives this
+    # agent its own, so spend_cap_usd caps one agent (one episode on a fleet worker,
+    # which builds an agent per unit) instead of the whole process.
+    _private_spend: Optional[_ClaudeSpend] = field(default=None, init=False, repr=False)
+
+    def use_private_ledger(self) -> None:
+        self._private_spend = _ClaudeSpend()
+
+    @property
+    def _spend(self) -> _ClaudeSpend:
+        return self._private_spend if self._private_spend is not None else CLAUDE_SPEND
+
+    @property
+    def spend_usd(self) -> float:
+        """Spend counted against spend_cap_usd so far (0 when no cap is set)."""
+        return self._spend.usd
 
     def __post_init__(self) -> None:
         self.config.spend_log_path = self.config.spend_log_path or os.environ.get("MULTINET_SPEND_LOG") or None
@@ -529,7 +545,7 @@ class ClaudeAnthropicAgent:
         if not path:
             return
         row = {"t": round(time.time(), 1), "call": self._calls, "usd": round(usd, 5),
-               "own_usd": round(self._own_usd, 4), "ledger_usd": round(CLAUDE_SPEND.usd, 4),
+               "own_usd": round(self._own_usd, 4), "ledger_usd": round(self._spend.usd, 4),
                "reserved_for_retries_usd": round(reserved, 4), "input_tokens": usage.get("input_tokens"),
                "cache_read": usage.get("cache_read_input_tokens"), "cache_write": usage.get("cache_creation_input_tokens"),
                "output_tokens": usage.get("output_tokens"), "latency_s": round(latency, 1),
@@ -541,9 +557,9 @@ class ClaudeAnthropicAgent:
         self._wait_while_paused()
         cap = self.config.spend_cap_usd
         reserve = self.worst_next_call_usd() if cap is not None else 0.0
-        if cap is not None and CLAUDE_SPEND.usd + reserve > cap:
+        if cap is not None and self._spend.usd + reserve > cap:
             raise ClaudeSpendCapReached(
-                f"Claude spend cap ${cap:.2f} reached: running total ${CLAUDE_SPEND.usd:.2f} plus the "
+                f"Claude spend cap ${cap:.2f} reached: running total ${self._spend.usd:.2f} plus the "
                 f"worst case of the next call ${reserve:.2f} would pass it; refusing request."
             )
 
@@ -552,7 +568,7 @@ class ClaudeAnthropicAgent:
         def _on_retry(exc: BaseException, attempt: int) -> None:
             # The lost attempt may still be billed: hold a worst-case call for it.
             if cap is not None and may_have_billed(exc):
-                CLAUDE_SPEND.add(reserve)
+                self._spend.add(reserve)
                 reserved[0] += reserve
 
         t0 = time.time()
@@ -576,7 +592,7 @@ class ClaudeAnthropicAgent:
         self._calls += 1
         self._own_usd += usd + reserved[0]
         if cap is not None:
-            CLAUDE_SPEND.add(usd)
+            self._spend.add(usd)
         self._log_call(usage, usd, reserved[0], time.time() - t0, reply)
         return reply
 

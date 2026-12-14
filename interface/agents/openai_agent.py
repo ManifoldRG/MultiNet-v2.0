@@ -326,6 +326,22 @@ class OpenAIAgent:
     last_thinking: Optional[str] = field(default=None, init=False)
     last_rate_limits: Dict[str, str] = field(default_factory=dict, init=False)
     _last_input_tokens: int = field(default=0, init=False)
+    # None: the process-wide ledger (SPEND). use_private_ledger() gives this agent
+    # its own, so spend_cap_usd caps one agent (one episode on a fleet worker, which
+    # builds an agent per unit) instead of the whole process.
+    _private_spend: Optional[_SpendLedger] = field(default=None, init=False, repr=False)
+
+    def use_private_ledger(self) -> None:
+        self._private_spend = _SpendLedger()
+
+    @property
+    def _spend(self) -> _SpendLedger:
+        return self._private_spend if self._private_spend is not None else SPEND
+
+    @property
+    def spend_usd(self) -> float:
+        """Spend counted against spend_cap_usd so far (0 when no cap is set)."""
+        return self._spend.usd
 
     def __post_init__(self) -> None:
         key = (self.api_key or os.environ.get("OPENAI_API_KEY") or "").strip()
@@ -405,9 +421,9 @@ class OpenAIAgent:
     def generate(self, messages: List[dict]) -> Reply:
         cap = self.config.spend_cap_usd
         reserve = self.worst_next_call_usd() if cap is not None else 0.0
-        if cap is not None and SPEND.usd + reserve > cap:
+        if cap is not None and self._spend.usd + reserve > cap:
             raise OpenAISpendCapReached(
-                f"OpenAI spend cap ${cap:.2f} reached: running total ${SPEND.usd:.2f} plus the worst case "
+                f"OpenAI spend cap ${cap:.2f} reached: running total ${self._spend.usd:.2f} plus the worst case "
                 f"of the next call ${reserve:.2f} would pass it; refusing request."
             )
         retries: List[str] = []
@@ -416,7 +432,7 @@ class OpenAIAgent:
             retries.append(type(exc).__name__)
             # The lost attempt may still be billed: hold a worst-case call for it.
             if cap is not None and may_have_billed(exc):
-                SPEND.add(reserve)
+                self._spend.add(reserve)
 
         body = _build_body(
             _to_openai_messages(
@@ -445,7 +461,7 @@ class OpenAIAgent:
         reply.meta = meta or None
         self._last_input_tokens = int((reply.usage or {}).get("input_tokens") or 0) or self._last_input_tokens
         if self._prices is not None:
-            SPEND.add(usage_cost_usd(reply.usage, self._prices, self._long_prices))
+            self._spend.add(usage_cost_usd(reply.usage, self._prices, self._long_prices))
         return reply
 
     def __call__(self, messages: List[dict]) -> str:
