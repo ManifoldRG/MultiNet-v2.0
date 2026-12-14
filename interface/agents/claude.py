@@ -566,10 +566,18 @@ class ClaudeAnthropicAgent:
         reserved = [0.0]
 
         def _on_retry(exc: BaseException, attempt: int) -> None:
-            # The lost attempt may still be billed: hold a worst-case call for it.
+            # The lost attempt may still be billed: hold a worst-case call for it
+            # while this call is open, and stop retrying once the holds plus the
+            # retry itself would pass the cap. The holds are released when the
+            # call returns with its real usage; if it never does, they stay.
             if cap is not None and may_have_billed(exc):
                 self._spend.add(reserve)
                 reserved[0] += reserve
+                if self._spend.usd + reserve > cap:
+                    raise ClaudeSpendCapReached(
+                        f"Claude spend cap ${cap:.2f} reached while retrying: ${self._spend.usd:.2f} is held "
+                        f"(including {attempt} lost attempt(s) that may be billed); refusing another attempt."
+                    ) from exc
 
         t0 = time.time()
         system, turns = self._prepared(messages, ttl=self.config.cache_ttl)
@@ -590,9 +598,9 @@ class ClaudeAnthropicAgent:
         self._last_input_tokens = int(usage.get("input_tokens") or 0) or self._last_input_tokens
         usd = claude_usage_usd(self.config.model, usage) if self.config.model in CLAUDE_PRICES else 0.0
         self._calls += 1
-        self._own_usd += usd + reserved[0]
+        self._own_usd += usd
         if cap is not None:
-            self._spend.add(usd)
+            self._spend.add(usd - reserved[0])
         self._log_call(usage, usd, reserved[0], time.time() - t0, reply)
         return reply
 

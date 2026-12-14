@@ -427,12 +427,21 @@ class OpenAIAgent:
                 f"of the next call ${reserve:.2f} would pass it; refusing request."
             )
         retries: List[str] = []
+        held = [0.0]
 
         def _on_retry(exc: BaseException, attempt: int) -> None:
             retries.append(type(exc).__name__)
-            # The lost attempt may still be billed: hold a worst-case call for it.
+            # The lost attempt may still be billed: hold a worst-case call for it
+            # while this call is open, and stop retrying once the holds plus the
+            # retry itself would pass the cap. Released when the call returns.
             if cap is not None and may_have_billed(exc):
                 self._spend.add(reserve)
+                held[0] += reserve
+                if self._spend.usd + reserve > cap:
+                    raise OpenAISpendCapReached(
+                        f"OpenAI spend cap ${cap:.2f} reached while retrying: ${self._spend.usd:.2f} is held "
+                        f"(including {attempt} lost attempt(s) that may be billed); refusing another attempt."
+                    ) from exc
 
         body = _build_body(
             _to_openai_messages(
@@ -460,6 +469,8 @@ class OpenAIAgent:
             )
         reply.meta = meta or None
         self._last_input_tokens = int((reply.usage or {}).get("input_tokens") or 0) or self._last_input_tokens
+        if held[0]:
+            self._spend.add(-held[0])
         if self._prices is not None:
             self._spend.add(usage_cost_usd(reply.usage, self._prices, self._long_prices))
         return reply
