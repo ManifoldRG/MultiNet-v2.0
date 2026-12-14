@@ -1398,7 +1398,7 @@ def main(argv: Optional[list[str]] = None) -> None:
         help="coordinator-prepare: fail instead of static-scoring a task with no current bundle.",
     )
     parser.add_argument(
-        "--budget-action", choices=["show", "pause", "resume", "requeue", "close", "set-total-cap", "recover"], default="show",
+        "--budget-action", choices=["show", "pause", "resume", "requeue", "close", "seal", "set-total-cap", "recover"], default="show",
         help="coordinator-budget: what to do (requeue and recover need --unit-id). recover writes the episode "
              "of a killed unit from the checkpoint its worker last shipped, without calling the model.",
     )

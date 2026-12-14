@@ -114,6 +114,17 @@ def ledger_finalize(ledger: dict[str, Any], run_id: str, report: dict[str, Any])
     if in_flight:
         raise ValueError(f"{run_id}: {len(in_flight)} unit(s) still in flight ({in_flight[:3]}...); "
                          "finalize again once they have ended.")
+    # A stale unit's worker may be alive and take it back: its spend is not final either.
+    stale = [u["unit_id"] for u in report["units"] if u["status"] == "stale"]
+    if stale:
+        raise ValueError(f"{run_id}: {len(stale)} unit(s) are stale ({stale[:3]}...): their workers may still be "
+                         "running them. `close` or `requeue` each one, then finalize again.")
+    # A pending unit counts as never started, and a later stage may run it: only
+    # true if this stage's coordinator can never hand it out again.
+    pending = [u["unit_id"] for u in report["units"] if u["status"] == "pending"]
+    if pending and not report["budget"].get("sealed"):
+        raise ValueError(f"{run_id}: {len(pending)} unit(s) are pending and the coordinator is not sealed, so it "
+                         "could still start them. Finalize through launch_r3_full.sh (it seals first).")
     results = {}
     if len(by_pair) != len(stage["episode_tasks"]):
         raise ValueError(f"{run_id}: the report has {len(by_pair)} units, the stage {len(stage['episode_tasks'])} "

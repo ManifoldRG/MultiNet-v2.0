@@ -614,3 +614,24 @@ def test_an_upload_the_coordinator_refuses_is_not_retried(tmp_path):
     calls.clear()
     assert dist._upload_with_retry(Away(), "w", "u", archive, 1.0, sleep=slept.append, attempt="t") == {"ok": True}
     assert len(slept) == 3
+
+
+def test_seal_is_refused_while_a_unit_may_still_spend_and_is_for_good(tmp_path, scored, transport):
+    """Finalize ran on a job whose stale unit was alive: the ledger closed at its last
+    report, the worker took the unit back, and the pending unit could still be assigned."""
+    store, _ = prepare(tmp_path, scored, {"fable": fable()}, total_cap=100)
+    store.register({"worker_id": "w1", "capabilities": CAPS})
+    unit = store.assign("w1", {"model_group": "fable", "worker_concurrency": 1})["unit"]
+    with pytest.raises(ValueError, match="in flight or stale"):
+        store.seal()
+    _go_stale(store)
+    with pytest.raises(ValueError, match="in flight or stale"):
+        store.seal()
+    assert store.budget_report()["budget"]["sealed"] is None
+    store.close(unit["unit_id"])
+    assert store.seal()["sealed"]
+    prepare(tmp_path, scored, {"fable": fable()}, total_cap=100)  # preparing again does not reopen it
+    assert store.assign("w2", CAPS)["hold"].startswith("sealed")
+    with pytest.raises(ValueError, match="sealed"):
+        store.set_paused(False)
+    assert [r["status"] for r in units(store)].count("pending") == 1 and transport.calls == []

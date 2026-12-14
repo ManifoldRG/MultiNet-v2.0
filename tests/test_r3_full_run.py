@@ -196,7 +196,7 @@ def _report(stage_entry: dict, results: dict) -> dict:
         rows.append({"unit_id": f"u-{key}", "model_key": model, "task_id": task_id, "status": status,
                      "outcome": outcome, "spend_usd": charged, "charged_usd": charged})
     committed = sum(r["charged_usd"] for r in rows)
-    return {"units": rows, "budget": {"committed_usd": committed, "reported_spend_usd": committed}}
+    return {"units": rows, "budget": {"committed_usd": committed, "reported_spend_usd": committed, "sealed": "t"}}
 
 
 def test_ledger_holds_stage_caps_and_never_starts_an_episode_twice(registry, scored, tmp_path):
@@ -224,6 +224,15 @@ def test_ledger_holds_stage_caps_and_never_starts_an_episode_twice(registry, sco
     flying = _report(ledger["stages"][one["run_id"]], {**results, k[("fable52", SMALL2)]: ("running", None, 85.0)})
     with pytest.raises(ValueError, match="still in flight"):
         full.ledger_finalize(ledger, one["run_id"], flying)
+    # A stale unit's worker may be alive; a pending unit of an unsealed coordinator may still start.
+    stale = _report(ledger["stages"][one["run_id"]], {**results, k[("fable52", SMALL2)]: ("stale", None, 85.0)})
+    with pytest.raises(ValueError, match="stale"):
+        full.ledger_finalize(ledger, one["run_id"], stale)
+    unsealed = _report(ledger["stages"][one["run_id"]], results)
+    unsealed["budget"]["sealed"] = None
+    with pytest.raises(ValueError, match="not sealed"):
+        full.ledger_finalize(ledger, one["run_id"], unsealed)
+    assert ledger["stages"][one["run_id"]]["status"] == "launching"
     full.ledger_finalize(ledger, one["run_id"], _report(ledger["stages"][one["run_id"]], results))
     assert full.stage_held_usd(ledger["stages"][one["run_id"]]) == 94.0  # what it was charged, not its cap
 
@@ -346,6 +355,9 @@ def test_a_stage_end_to_end(view, backend, registry, scored, transport, tmp_path
     _work(store, tmp_path / "wa2", "astra62-r3", 6)
     assert len(transport) == n
 
+    store.seal()  # what `finalize` does first: this coordinator never assigns again
+    with pytest.raises(ValueError, match="sealed"):
+        store.set_paused(False)
     result = dist.finalize_job(artifacts_root=coord, allow_partial=True)
     assert result["run_count"] == 2
     report = json.loads((coord / "distributed" / "budget_report.json").read_text())
@@ -442,6 +454,7 @@ def test_operator_commands_are_printed_not_run_in_a_dry_run(tmp_path):
         assert "instances delete" not in r.stdout
     r = launcher(tmp_path, "finalize", "r3full-a-nl", "--dry-run", DEST=str(tmp_path / "dest"))
     assert r.returncode == 0 and "coordinator-finalize" in r.stdout and "compute scp" in r.stdout
+    assert r.stdout.index("--budget-action\\ seal") < r.stdout.index("coordinator-finalize")  # sealed first
     assert not (tmp_path / "REAL_GCLOUD_CALLED").exists()
 
 

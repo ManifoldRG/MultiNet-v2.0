@@ -203,6 +203,10 @@ cmd_finalize() {  # RUN_ID: aggregate on the coordinator, pull everything, close
   : "${DEST:?DEST is required (local directory the artifacts are pulled into)}"
   stage_manifest "$run_id"
   local dest="$DEST/$run_id" tgz="/tmp/egress_$run_id.tgz" vm
+  # Seal first: the coordinator never assigns again, so its report is final and a unit
+  # it lists as pending was never started. Refused while a unit is in flight or stale.
+  coord_budget "$run_id" --budget-action seal \
+    || die "$run_id has units in flight or stale (see status): nothing was changed. Let them end, or close/requeue them."
   gcloud compute ssh "$COORD" --zone "$ZONE" --command \
     "$(remote_py) --distributed-role coordinator-finalize --artifacts-root artifacts/$run_id --run-set-id $run_id --allow-partial-finalize" \
     || echo "launch_r3_full: coordinator-finalize returned nonzero; pulling what is there" >&2

@@ -1115,6 +1115,8 @@ class CoordinatorStore:
 
     def _assign_hold(self, state: dict[str, Any]) -> Optional[str]:
         budget = state["budget"]
+        if budget.get("sealed"):
+            return f"sealed: the job was closed for good at {budget['sealed']} (finalize)"
         if pause_path(self.artifacts_root).exists():
             return "paused"
         if budget.get("halted"):
@@ -1169,6 +1171,7 @@ class CoordinatorStore:
             "reported_spend_usd": round(spent, 4),
             "headroom_usd": round(float(budget["total_cap_usd"]) - committed, 4),
             "paused": pause_path(self.artifacts_root).exists(),
+            "sealed": budget.get("sealed"),
             "halted": budget.get("halted"),
             "assign_deadline": budget.get("assign_deadline"),
             "assign_hold": self._assign_hold(state),
@@ -1237,6 +1240,8 @@ class CoordinatorStore:
             if budget is None:
                 raise ValueError("This job has no budget (prepare it with --total-cap-usd).")
             path = pause_path(self.artifacts_root)
+            if budget.get("sealed") and not paused:
+                raise ValueError(f"This job was sealed at {budget['sealed']} (finalize): it can never assign again.")
             if paused:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
@@ -1323,6 +1328,32 @@ class CoordinatorStore:
             state["budget"].setdefault("events", []).append({"at": _iso(), "event": "requeued", "unit_id": unit_id})
             self.save_state(state)
             return {"unit_id": unit_id, "prior_attempts": prior, "budget": self._budget_summary(state)}
+
+    def seal(self) -> dict[str, Any]:
+        """Close the job for good, for finalize: nothing is ever assigned again, so a
+        unit still pending is truly not started and a later job may run it. Refused
+        while a unit is in flight or stale (a stale unit's worker may be alive and
+        take it back): let it end, or ``close`` / ``requeue`` it first."""
+        with self._guard():
+            plan = self.load_plan()
+            state = self.load_state()
+            budget = state.get("budget")
+            if budget is None:
+                raise ValueError("This job has no budget (prepare it with --total-cap-usd).")
+            self._mark_stale(plan, state)
+            live = {uid: u.get("status") for uid, u in state["units"].items()
+                    if u.get("status") in ACTIVE_STATUSES or u.get("status") == "stale"}
+            if live:
+                self.save_state(state)
+                raise ValueError(f"{len(live)} unit(s) are in flight or stale and may still spend: {live}. Not sealed.")
+            if not budget.get("sealed"):
+                budget["sealed"] = _iso()
+                budget.setdefault("events", []).append({"at": budget["sealed"], "event": "sealed"})
+            path = pause_path(self.artifacts_root)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+            self.save_state(state)
+            return self._budget_summary(state)
 
     def close(self, unit_id: str) -> dict[str, Any]:
         """The operator's statement that a stale unit's worker is gone: the unit
@@ -2808,6 +2839,8 @@ def dispatch_distributed_role(args: Any) -> None:
             if not args.unit_id:
                 raise SystemExit("--unit-id is required for --budget-action requeue.")
             result = store.requeue(args.unit_id)
+        elif action == "seal":
+            result = store.seal()
         elif action == "close":
             if not args.unit_id:
                 raise SystemExit("--unit-id is required for --budget-action close.")
