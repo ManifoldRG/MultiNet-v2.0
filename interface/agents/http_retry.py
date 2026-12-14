@@ -47,6 +47,22 @@ def may_have_billed(exc: BaseException) -> bool:
     return isinstance(exc, (TimeoutError, socket.timeout, urllib.error.URLError) + _DROPPED_CONNECTION)
 
 
+def failed_before_send(exc: BaseException) -> bool:
+    """True only when the request provably never left: the connection could not
+    be opened (refused, no route, name not resolved). Nothing was generated, so
+    nothing can be billed. A timeout is not in this set: urllib does not say
+    whether it happened while connecting or while waiting for the reply."""
+    reason = getattr(exc, "reason", None) if isinstance(exc, urllib.error.URLError) else exc
+    return isinstance(reason, (ConnectionRefusedError, socket.gaierror)) or (
+        isinstance(reason, OSError) and getattr(reason, "errno", None) in (101, 113)  # ENETUNREACH, EHOSTUNREACH
+    )
+
+
+def lost_after_send(exc: BaseException) -> bool:
+    """The attempt may have been generated, and billed, without its reply arriving."""
+    return may_have_billed(exc) and not failed_before_send(exc)
+
+
 def retry_after_seconds(exc: BaseException) -> Optional[float]:
     """Parse a numeric ``Retry-After`` header (seconds) if present. The HTTP-date
     form is unsupported and falls back to exponential backoff."""

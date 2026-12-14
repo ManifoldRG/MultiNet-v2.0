@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 from interface.agents.anthropic_batch import run_message_batch
-from interface.agents.http_retry import call_with_retry, may_have_billed
+from interface.agents.http_retry import call_with_retry, lost_after_send
 from interface.agents.reply import Reply, detect_token_truncated
 from interface.agents.runner_messages import (
     ContentPart,
@@ -540,13 +540,18 @@ class ClaudeAnthropicAgent:
             time.sleep(poll_s)
         logger.warning("Claude agent resumed (%s removed)", pause)
 
-    def _log_call(self, usage: Dict[str, int], usd: float, reserved: float, latency: float, reply: Reply) -> None:
+    def _log_call(self, usage: Dict[str, int], usd: float, reserved: float, latency: float, reply: Reply,
+                  lost_attempts: int = 0, estimated_lost_usd: float = 0.0) -> None:
         path = self.config.spend_log_path
         if not path:
             return
         row = {"t": round(time.time(), 1), "call": self._calls, "usd": round(usd, 5),
                "own_usd": round(self._own_usd, 4), "ledger_usd": round(self._spend.usd, 4),
-               "reserved_for_retries_usd": round(reserved, 4), "input_tokens": usage.get("input_tokens"),
+               "reserved_for_retries_usd": round(reserved, 4),
+               # usd is this call's measured cost; estimated_lost_usd is what the lost attempts
+               # are charged at (lost_attempts x usd) and is NOT a measured amount.
+               "lost_attempts": lost_attempts, "estimated_lost_usd": round(estimated_lost_usd, 5),
+               "input_tokens": usage.get("input_tokens"),
                "cache_read": usage.get("cache_read_input_tokens"), "cache_write": usage.get("cache_creation_input_tokens"),
                "output_tokens": usage.get("output_tokens"), "latency_s": round(latency, 1),
                "http_retries": (reply.meta or {}).get("http_retries", []), "stop_reason": reply.stop_reason}
@@ -563,14 +568,20 @@ class ClaudeAnthropicAgent:
                 f"worst case of the next call ${reserve:.2f} would pass it; refusing request."
             )
 
-        reserved = [0.0]
+        reserved, lost = [0.0], [0]
 
         def _on_retry(exc: BaseException, attempt: int) -> None:
-            # The lost attempt may still be billed: hold a worst-case call for it
-            # while this call is open, and stop retrying once the holds plus the
-            # retry itself would pass the cap. The holds are released when the
-            # call returns with its real usage; if it never does, they stay.
-            if cap is not None and may_have_billed(exc):
+            # The request is not streamed, so a reply lost after it was sent was
+            # probably generated and billed. Hold a worst-case call for it while
+            # this call is open, and stop retrying once the holds plus the retry
+            # itself would pass the cap. When the call returns, each hold becomes
+            # an estimate equal to the call's real cost (the same request); if it
+            # never returns, the holds stay. A failure before the request left
+            # (connection refused, no route, DNS) holds and costs nothing.
+            if not lost_after_send(exc):
+                return
+            lost[0] += 1
+            if cap is not None:
                 self._spend.add(reserve)
                 reserved[0] += reserve
                 if self._spend.usd + reserve > cap:
@@ -598,10 +609,14 @@ class ClaudeAnthropicAgent:
         self._last_input_tokens = int(usage.get("input_tokens") or 0) or self._last_input_tokens
         usd = claude_usage_usd(self.config.model, usage) if self.config.model in CLAUDE_PRICES else 0.0
         self._calls += 1
-        self._own_usd += usd
+        estimated = usd * lost[0]
+        self._own_usd += usd + estimated
         if cap is not None:
-            self._spend.add(usd - reserved[0])
-        self._log_call(usage, usd, reserved[0], time.time() - t0, reply)
+            self._spend.add(usd + estimated - reserved[0])
+        if lost[0]:
+            # Not on the invoice as such: an estimate, marked so the ledger can be reconciled.
+            reply.meta = {**(reply.meta or {}), "lost_attempts": lost[0], "estimated_lost_usd": round(estimated, 5)}
+        self._log_call(usage, usd, reserved[0], time.time() - t0, reply, lost[0], estimated)
         return reply
 
     def _prepared(

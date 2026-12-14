@@ -30,7 +30,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Tuple
 
-from interface.agents.http_retry import call_with_retry, may_have_billed
+from interface.agents.http_retry import call_with_retry, lost_after_send
 from interface.agents.reply import Reply, detect_token_truncated
 from interface.telemetry import normalize_token_usage
 
@@ -427,14 +427,19 @@ class OpenAIAgent:
                 f"of the next call ${reserve:.2f} would pass it; refusing request."
             )
         retries: List[str] = []
-        held = [0.0]
+        held, lost = [0.0], [0]
 
         def _on_retry(exc: BaseException, attempt: int) -> None:
             retries.append(type(exc).__name__)
-            # The lost attempt may still be billed: hold a worst-case call for it
-            # while this call is open, and stop retrying once the holds plus the
-            # retry itself would pass the cap. Released when the call returns.
-            if cap is not None and may_have_billed(exc):
+            # Not streamed: a reply lost after the request was sent was probably
+            # generated and billed. Hold a worst-case call for it while this call
+            # is open and stop retrying once the holds plus the retry would pass
+            # the cap. When the call returns each hold becomes an estimate equal
+            # to the call's real cost. A failure before the request left holds nothing.
+            if not lost_after_send(exc):
+                return
+            lost[0] += 1
+            if cap is not None:
                 self._spend.add(reserve)
                 held[0] += reserve
                 if self._spend.usd + reserve > cap:
@@ -472,7 +477,11 @@ class OpenAIAgent:
         if held[0]:
             self._spend.add(-held[0])
         if self._prices is not None:
-            self._spend.add(usage_cost_usd(reply.usage, self._prices, self._long_prices))
+            usd = usage_cost_usd(reply.usage, self._prices, self._long_prices)
+            self._spend.add(usd * (1 + lost[0]))
+            if lost[0]:  # an estimate, not a measured amount: marked for reconciliation
+                reply.meta = {**(reply.meta or {}), "lost_attempts": lost[0],
+                              "estimated_lost_usd": round(usd * lost[0], 5)}
         return reply
 
     def __call__(self, messages: List[dict]) -> str:

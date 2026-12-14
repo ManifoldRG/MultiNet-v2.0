@@ -1836,6 +1836,9 @@ class BudgetGate:
             "spend_usd": round(float(spend_usd), 4), "latency_s": round(latency_s, 1),
             "usage": getattr(reply, "usage", None), "stop_reason": getattr(reply, "stop_reason", None),
             "http_retries": (getattr(reply, "meta", None) or {}).get("http_retries", []),
+            # Part of usd that is an estimate for attempts whose reply was lost (not measured).
+            "lost_attempts": (getattr(reply, "meta", None) or {}).get("lost_attempts", 0),
+            "estimated_lost_usd": (getattr(reply, "meta", None) or {}).get("estimated_lost_usd", 0.0),
         }
         self.spend_log.parent.mkdir(parents=True, exist_ok=True)
         with self.spend_log.open("a", encoding="utf-8") as handle:
