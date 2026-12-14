@@ -498,3 +498,100 @@ def test_two_launches_at_once_cannot_both_take_the_headroom_or_an_episode(regist
     assert full.main(["ledger", "launched", "--stage-json", str(files["z"]), "--ledger", str(ledger)]) == 0
     with pytest.raises(SystemExit, match="only a failed launch"):
         full.main(["ledger", "abandon", "r3full-z-nl", "--ledger", str(ledger)])
+
+
+# --------------------------------------------------------------------------- #
+# REAL mode against a fake gcloud: the gates must stop the launch before any VM
+# --------------------------------------------------------------------------- #
+def _real_launch(tmp_path: Path, scored: Path, registry: dict, **env_over) -> tuple[subprocess.CompletedProcess, list[str]]:
+    """launch_r3_full.sh launch, NOT a dry run. gcloud (and sleep) are fakes on PATH;
+    the fake gcloud logs every call and answers the reads a launch makes."""
+    box = tmp_path / env_over.pop("box", "box")
+    (box / "bin").mkdir(parents=True)
+    log = box / "gcloud.log"
+    (box / "bin" / "gcloud").write_text(f"""#!/usr/bin/env bash
+echo "$*" | tr "\\n" " " >> "{log}"; echo >> "{log}"
+[[ -t 0 ]] || cat >/dev/null
+case "$*" in
+  *"cat ~/MultiNet-v2.0/.deployed_sha"*) git -C "{REPO}" rev-parse HEAD ;;
+  *"sha256sum ~/MultiNet-v2.0/scripts/distributed_run_pipeline.py"*) git -C "{REPO}" show HEAD:scripts/distributed_run_pipeline.py | sha256sum ;;
+  *"setup_mujoco3d.sh"*) echo "mujoco3d-ok fake" ;;
+  *"networkInterfaces[0].networkIP"*) echo 10.0.0.2 ;;
+  *"value(disks[].source)"*) echo zones/x/disks/d ;;
+esac
+exit 0
+""")
+    (box / "bin" / "sleep").write_text("#!/usr/bin/env bash\nexit 0\n")
+    for f in ("gcloud", "sleep"):
+        (box / "bin" / f).chmod(0o755)
+    reg = box / "models.json"
+    reg.write_text(json.dumps(registry))
+    env = {k: v for k, v in os.environ.items() if k not in ("MAX_RUN_DURATION", "DIFFICULTY_MAX", "PRESCORED_TASKS",
+                                                           "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ALLOW_DIRTY")}
+    env.update({"PATH": f"{box / 'bin'}:{Path(sys.executable).parent}:{os.environ['PATH']}", "PY": sys.executable,
+                "RUNS_DIR": str(box / "runs"), "R3_LEDGER": str(box / "ledger.json"), "R3_TOTAL_CAP_USD": "100",
+                "MAX_RUN_DURATION": "40h", "R3_ASSIGN_WINDOW": "28h", "DIFFICULTY_MAX": str(DMAX),
+                "PRESCORED_TASKS": str(scored), "R3_PRESCORED_SHA": "HEAD", "R3_REGISTRY": str(reg),
+                "OPENAI_API_KEY": SECRET, "PYTHONPATH": str(REPO), "ALLOW_DIRTY": "1"})
+    env.update(env_over)
+    env = {k: v for k, v in env.items() if v is not None}
+    r = subprocess.run(["bash", str(REPO / "launch_r3_full.sh"), "launch", "--stage", "g", "--view", "nl",
+                        "--models", "astra62", "--mazes", SMALL], capture_output=True, text=True, env=env, cwd=REPO,
+                       stdin=subprocess.DEVNULL, timeout=300)
+    return r, (log.read_text().splitlines() if log.exists() else [])
+
+
+def test_real_mode_gates_stop_the_launch_before_any_vm(tmp_path, scored, registry):
+    """`( main ) || die` ran launch_distributed's main with errexit off: the credential
+    and clean-tree refusals printed and the launch went on to create VMs."""
+    # Control: with every gate satisfied this harness does see VM creation.
+    ok, calls = _real_launch(tmp_path, scored, registry, box="ok")
+    assert ok.returncode == 0, ok.stdout[-1500:] + ok.stderr[-1500:]
+    creates = [c for c in calls if "instances create" in c]
+    assert len(creates) == 2 and all("--max-run-duration=40h" in c for c in creates)
+    prepare = next(c for c in calls if "REQUIRE_BUDGET=" in c)
+    assert "TOTAL_CAP_USD='6.0'" in prepare and "REQUIRE_BUDGET='1'" in prepare
+    assert json.loads((tmp_path / "ok" / "ledger.json").read_text())["stages"]["r3full-g-nl"]["status"] == "launched"
+    assert SECRET not in ok.stdout + ok.stderr + "\n".join(calls)
+
+    empty_index = tmp_path / "empty.index"  # git sees every tracked file as a staged deletion: a dirty tree
+    cases = {"dirty": ({"ALLOW_DIRTY": None, "GIT_INDEX_FILE": str(empty_index)}, "committed sha"),
+             "nokey": ({"OPENAI_API_KEY": None}, "API key"),
+             "nocap": ({"R3_TOTAL_CAP_USD": ""}, "R3_TOTAL_CAP_USD is required")}
+    for name, (over, why) in cases.items():
+        r, calls = _real_launch(tmp_path, scored, registry, box=name, **over)
+        assert r.returncode != 0 and why in r.stderr, (name, r.stderr[-800:])
+        assert not [c for c in calls if "instances create" in c], (name, calls)
+        assert not (tmp_path / name / "ledger.json").exists(), name  # nothing reserved either
+
+
+@pytest.mark.parametrize("gate", ["dirty", "nokey", "nobudget"])
+def test_launch_distributed_gates_exit_even_where_errexit_is_off(tmp_path, gate):
+    """The same gates inside launch_distributed.sh's own main, called the way that
+    used to walk past them: in a subshell on the left of ||."""
+    log = tmp_path / "gcloud.log"
+    fake = tmp_path / "bin" / "gcloud"
+    fake.parent.mkdir()
+    fake.write_text(f'#!/usr/bin/env bash\necho "$*" >> "{log}"\n[[ -t 0 ]] || cat >/dev/null\nexit 0\n')
+    fake.chmod(0o755)
+    (tmp_path / "bin" / "sleep").write_text("#!/usr/bin/env bash\nexit 0\n")
+    (tmp_path / "bin" / "sleep").chmod(0o755)
+    rc = tmp_path / "rc.json"
+    rc.write_text(json.dumps(wc.build_run_config("nl", models=["astra62"], mazes=["mix_all"])))
+    env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ALLOW_DIRTY",
+                                                           "TOTAL_CAP_USD", "REQUIRE_BUDGET")}
+    env.update({"PATH": f"{fake.parent}:{Path(sys.executable).parent}:{os.environ['PATH']}", "RUN_ID": "gate-test",
+                "RUN_CONFIG": str(rc), "MANIFEST": "gridworld/fixtures/manifest.r3.json", "MAX_RUN_DURATION": "1h",
+                "DIFFICULTY_MAX": "500000", "RUNS_DIR": str(tmp_path / "runs"), "PYTHONPATH": str(REPO),
+                "OPENAI_API_KEY": "k", "ALLOW_DIRTY": "1", "TOTAL_CAP_USD": "5", "REQUIRE_BUDGET": "1"})
+    if gate == "dirty":
+        env.pop("ALLOW_DIRTY")
+        env["GIT_INDEX_FILE"] = str(tmp_path / "empty.index")
+    elif gate == "nokey":
+        env.pop("OPENAI_API_KEY")
+    else:
+        env.pop("TOTAL_CAP_USD")
+    script = f'set -euo pipefail; cd "{REPO}"; source ./launch_distributed.sh; ( main ) || echo "main refused"'
+    r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=120)
+    assert "main refused" in r.stdout, r.stdout[-500:] + r.stderr[-500:]
+    assert not log.exists() or "instances create" not in log.read_text()

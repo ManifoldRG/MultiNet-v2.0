@@ -119,7 +119,8 @@ cmd_launch() {
   "$PY" -m scripts.r3_full_run plan --stage "$stage" --view "$view" \
     --total-cap-usd "$R3_TOTAL_CAP_USD" --prescored "$PRESCORED_TASKS" \
     --prescored-sha "${R3_PRESCORED_SHA:-}" --difficulty-max "$DIFFICULTY_MAX" \
-    --ledger "$R3_LEDGER" --out "$out" "${strict[@]}" ${plan_args[@]+"${plan_args[@]}"} \
+    --ledger "$R3_LEDGER" --out "$out" ${R3_REGISTRY:+--registry "$R3_REGISTRY"} \
+    ${strict[@]+"${strict[@]}"} ${plan_args[@]+"${plan_args[@]}"} \
     || die "stage is not launchable (see above); nothing was created"
 
   local v views=("$view")
@@ -134,14 +135,25 @@ cmd_launch() {
       fi
       [[ -f "$out/$run_id/run_config.json" ]] || { echo "   (no episode to run: no commands)"; continue; }
     else
+      # The gates that need no VM run before anything is reserved or created.
+      require_clean_tree || die "uncommitted changes: a paid run must be on a committed sha; nothing was created"
+      python3 -m scripts.distributed_topology "$out/$run_id/run_config.json" "$run_id" --check-credentials >/dev/null \
+        || die "an API key the stage needs is not set; nothing was created"
       "$PY" -m scripts.r3_full_run ledger launching --stage-json "$stage_json" --ledger "$R3_LEDGER" \
         || die "could not reserve $run_id in the ledger"
     fi
+    # Not `( ... ) || die`: that would switch errexit off inside the subshell, and a
+    # gate of launch_distributed's main that only returns nonzero would be walked past.
+    local rc=0
+    set +e
     (
+      set -euo pipefail
       export RUN_ID="$run_id" RUN_CONFIG="$out/$run_id/run_config.json" SHIP_RUN_CONFIG=1 REQUIRE_PRESCORED=1
-      export MANIFEST="gridworld/fixtures/manifest.r3.json" ASSIGN_WINDOW_SECONDS="$window"
-      TOTAL_CAP_USD="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["stage_cap_usd"])' "$stage_json")"
-      export TOTAL_CAP_USD
+      export REQUIRE_BUDGET=1 ASSIGN_WINDOW_SECONDS="$window"
+      MANIFEST="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest"])' "$stage_json")" || exit 1
+      TOTAL_CAP_USD="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["stage_cap_usd"])' "$stage_json")" || exit 1
+      [[ "$TOTAL_CAP_USD" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "no stage cap in $stage_json: refusing to launch" >&2; exit 1; }
+      export MANIFEST TOTAL_CAP_USD
       if [[ "$DRY" == "1" ]]; then
         export RUNS_DIR="$out/manifests" ALLOW_DIRTY=1
         git diff --quiet && git diff --cached --quiet || echo "   (worktree has uncommitted changes: a real launch would refuse)"
@@ -154,7 +166,10 @@ cmd_launch() {
       else
         main
       fi
-    ) || die "launch of $run_id failed (VMs, if created, were STOPPED by launch_distributed; the ledger still holds the stage cap)"
+    )
+    rc=$?
+    set -e
+    [[ $rc -eq 0 ]] || die "launch of $run_id failed (VMs, if created, were STOPPED by launch_distributed). The ledger still holds the stage cap: if the coordinator never started, free it with ./launch_r3_full.sh abandon $run_id"
     if [[ "$DRY" != "1" ]]; then
       cp "$out/$run_id/run_config.json" "$out/$run_id/stage.json" "$RUNS_DIR/$run_id/" 2>/dev/null || true
       "$PY" -m scripts.r3_full_run ledger launched --stage-json "$stage_json" --ledger "$R3_LEDGER"

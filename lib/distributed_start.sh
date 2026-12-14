@@ -45,8 +45,11 @@ ship_run_config() {  # uses globals COORD ZONE RUN_ID RUN_CONFIG [SHIP_RUN_CONFI
 # Budgeted jobs (scripts/distributed_run_pipeline.py, "Budgeted jobs"): TOTAL_CAP_USD
 # turns the mode on; ASSIGN_WINDOW_SECONDS stops new units being handed out near the
 # run-duration floor; REQUIRE_PRESCORED=1 makes prepare fail instead of solving a maze.
-start_coordinator() {  # uses globals COORD ZONE RUN_ID RUN_CONFIG MANIFEST DIFFICULTY_MAX [SEEDS] [CONDITIONS] [PROMPT_VARIANT] [PRESCORED_TASKS] [SHIP_RUN_CONFIG] [TOTAL_CAP_USD] [ASSIGN_WINDOW_SECONDS] [REQUIRE_PRESCORED]
+start_coordinator() {  # uses globals COORD ZONE RUN_ID RUN_CONFIG MANIFEST DIFFICULTY_MAX [SEEDS] [CONDITIONS] [PROMPT_VARIANT] [PRESCORED_TASKS] [SHIP_RUN_CONFIG] [TOTAL_CAP_USD] [ASSIGN_WINDOW_SECONDS] [REQUIRE_PRESCORED] [REQUIRE_BUDGET]
   [[ -n "${DIFFICULTY_MAX:-}" ]] || { echo "DIFFICULTY_MAX is required (no default; see require_difficulty_max)" >&2; return 1; }
+  if [[ "${REQUIRE_BUDGET:-}" == "1" && -z "${TOTAL_CAP_USD:-}" ]]; then
+    echo "REQUIRE_BUDGET=1 but TOTAL_CAP_USD is empty: the coordinator would prepare an unbudgeted job." >&2; return 1
+  fi
   seed_prescored_tasks || return 1
   local remote_run_config
   remote_run_config="$(ship_run_config)" || return 1
@@ -61,7 +64,7 @@ start_coordinator() {  # uses globals COORD ZONE RUN_ID RUN_CONFIG MANIFEST DIFF
   # run_pipeline's default.
   local stale_after="${STALE_AFTER_SECONDS:-}"
   gcloud compute ssh "$COORD" --zone "$ZONE" \
-    --command "RUN_ID='$RUN_ID' RUN_CONFIG='$remote_run_config' MANIFEST='$MANIFEST' SEEDS='$seeds' DIFFICULTY_MAX='$diff' CONDITIONS='$conditions' PROMPT_VARIANT='$prompt_variant' STALE_AFTER='$stale_after' TOTAL_CAP_USD='${TOTAL_CAP_USD:-}' ASSIGN_WINDOW_SECONDS='${ASSIGN_WINDOW_SECONDS:-}' REQUIRE_PRESCORED='${REQUIRE_PRESCORED:-}' bash -s" <<'REMOTE'
+    --command "RUN_ID='$RUN_ID' RUN_CONFIG='$remote_run_config' MANIFEST='$MANIFEST' SEEDS='$seeds' DIFFICULTY_MAX='$diff' CONDITIONS='$conditions' PROMPT_VARIANT='$prompt_variant' STALE_AFTER='$stale_after' TOTAL_CAP_USD='${TOTAL_CAP_USD:-}' ASSIGN_WINDOW_SECONDS='${ASSIGN_WINDOW_SECONDS:-}' REQUIRE_PRESCORED='${REQUIRE_PRESCORED:-}' REQUIRE_BUDGET='${REQUIRE_BUDGET:-}' bash -s" <<'REMOTE'
 set -euo pipefail
 cd ~/MultiNet-v2.0
 source .venv-multinet/bin/activate
@@ -92,6 +95,9 @@ mkdir -p "artifacts/$RUN_ID"
 prepare_args=()
 [[ -n "${CONDITIONS:-}" ]] && prepare_args+=(--conditions "$CONDITIONS")
 [[ -n "${PROMPT_VARIANT:-}" ]] && prepare_args+=(--prompt-variant "$PROMPT_VARIANT")
+if [[ "${REQUIRE_BUDGET:-}" == "1" && -z "${TOTAL_CAP_USD:-}" ]]; then
+  echo "REQUIRE_BUDGET=1 but no TOTAL_CAP_USD reached the coordinator: not preparing an unbudgeted job." >&2; exit 1
+fi
 [[ -n "${TOTAL_CAP_USD:-}" ]] && prepare_args+=(--total-cap-usd "$TOTAL_CAP_USD")
 [[ -n "${ASSIGN_WINDOW_SECONDS:-}" ]] && prepare_args+=(--assign-window-seconds "$ASSIGN_WINDOW_SECONDS")
 [[ "${REQUIRE_PRESCORED:-}" == "1" ]] && prepare_args+=(--require-prescored)

@@ -217,7 +217,7 @@ setup_mujoco3d_on_vms() {  # $1 zone  $2.. vms (coordinator first)
 
 # Populate COORD, GPU_VMS[], API_VMS[], ALL_WORKERS[] from the topology helper.
 derive_names() {
-  local topo; topo="$(python3 -m scripts.distributed_topology "$RUN_CONFIG" "$RUN_ID")"
+  local topo; topo="$(python3 -m scripts.distributed_topology "$RUN_CONFIG" "$RUN_ID")" || return 1
   COORD="$(printf '%s' "$topo" | python3 -c 'import json,sys; print(json.load(sys.stdin)["coordinator"]["name"])')"
   mapfile -t GPU_VMS < <(printf '%s' "$topo" | python3 -c 'import json,sys; [print(w["name"]) for w in json.load(sys.stdin)["workers"] if w["kind"]=="gpu"]')
   mapfile -t API_VMS < <(printf '%s' "$topo" | python3 -c 'import json,sys; [print(w["name"]) for w in json.load(sys.stdin)["workers"] if w["kind"]=="api"]')
@@ -255,20 +255,27 @@ main() {
 
   : "${RUN_CONFIG:?RUN_CONFIG is required (path to a run_config JSON)}"
   : "${MANIFEST:?MANIFEST is required (path to a task manifest JSON)}"
-  require_max_run_duration
+  # Every gate exits by itself: a caller may run main where errexit is off
+  # (`( main ) || ...`), and a refusal that only prints would go on to create VMs.
+  require_max_run_duration || exit 1
   require_difficulty_max || exit 1
-  validate_run_id
-  require_gcloud
-  python3 -m scripts.distributed_topology "$RUN_CONFIG" "$RUN_ID" --check-credentials >/dev/null
+  validate_run_id || exit 1
+  require_gcloud || exit 1
+  python3 -m scripts.distributed_topology "$RUN_CONFIG" "$RUN_ID" --check-credentials >/dev/null || exit 1
+  if [[ "${REQUIRE_BUDGET:-}" == "1" && -z "${TOTAL_CAP_USD:-}" ]]; then
+    echo "REQUIRE_BUDGET=1 but TOTAL_CAP_USD is empty: refusing to launch an unbudgeted job." >&2; exit 1
+  fi
 
   log "run id: $RUN_ID  floor: $MAX_RUN_DURATION  watchdog +$(watchdog_minutes "$MAX_RUN_DURATION")m"
 
   if [[ -n "${PRESCORED_TASKS:-}" && ! -d "$PRESCORED_TASKS/tasks" ]]; then
     echo "PRESCORED_TASKS=$PRESCORED_TASKS has no tasks/ directory" >&2; exit 1
   fi
-  require_clean_tree
-  CODE_SHA="$(git rev-parse HEAD)"
-  [[ -n "${COORD:-}" ]] || derive_names
+  require_clean_tree || exit 1
+  CODE_SHA="$(git rev-parse HEAD)" || exit 1
+  [[ -n "${CODE_SHA:-}" ]] || { echo "could not read the commit to deploy" >&2; exit 1; }
+  if [[ -z "${COORD:-}" ]]; then derive_names || exit 1; fi
+  [[ -n "${COORD:-}" ]] || { echo "could not derive the VM names" >&2; exit 1; }
 
   # --- create phase: DELETE-safe (empty, pre-data VMs) -------------------------
   if [[ "${#GPU_VMS[@]}" -gt 0 ]]; then

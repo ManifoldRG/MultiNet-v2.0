@@ -263,6 +263,7 @@ def plan_stage(
     plan: dict[str, Any] = {
         "run_id": run_id, "stage": stage, "view": view, "skipped": skipped, "relaunch": relaunch,
         "problems": problems, "episodes": [], "total_cap_usd": float(total_cap_usd),
+        "manifest": str(registry["manifest"]),
     }
     if not selected:
         problems.append("nothing to run: every selected episode was started by an earlier stage")
@@ -424,7 +425,7 @@ def _cmd_plan(a: argparse.Namespace) -> int:
     ledger_path = Path(a.ledger)
     ledger = load_ledger(ledger_path)
     concurrency = {k: int(v) for k, v in (item.split("=", 1) for item in a.concurrency)}
-    registry = _write_configs().load_models()
+    registry = _write_configs().load_models(Path(a.registry) if a.registry else None)
     views = registry["views"] if a.view == "all" else [a.view]
     plans, total_worst, n = [], 0.0, 0
     for view in views:
@@ -550,6 +551,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("--prescored-sha", default=None)
     p.add_argument("--difficulty-max", type=float, required=True)
     p.add_argument("--ledger", default=str(DEFAULT_LEDGER))
+    p.add_argument("--registry", default=None, help="another models.json (tests); default gridworld/fixtures/r3_full/models.json")
     p.add_argument("--out", default=None, help="write run_config.json + stage.json under <out>/<run id>/")
     p.add_argument("--strict", action="store_true", help="exit 1 when a stage is not launchable")
     p.set_defaults(fn=_cmd_plan)
