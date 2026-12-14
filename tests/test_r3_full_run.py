@@ -432,6 +432,7 @@ def test_operator_commands_are_printed_not_run_in_a_dry_run(tmp_path):
                          (("pause", "r3full-a-nl"), "--budget-action pause"),
                          (("resume", "r3full-a-nl"), "--budget-action resume"),
                          (("requeue", "r3full-a-nl", "unit_1"), "--budget-action requeue --unit-id unit_1"),
+                         (("recover", "r3full-a-nl", "unit_1"), "--budget-action recover --unit-id unit_1"),
                          (("set-total-cap", "r3full-a-nl", "90"), "--budget-action set-total-cap --total-cap-usd 90"),
                          (("spend", "r3full-a-nl"), "spend_log.jsonl"),
                          (("stop", "r3full-a-nl"), "instances stop r3full-a-nl-coord")]:
