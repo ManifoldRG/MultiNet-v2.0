@@ -110,7 +110,10 @@ def main(argv=None) -> int:
     ap.add_argument("--json", type=Path)
     a = ap.parse_args(argv)
     rows = []
-    for p in sorted(glob.glob(f"{a.smoke}/**/episode.json", recursive=True)):
+    # An episode that was resumed is counted once, as its continuation.
+    from scripts.resume_from_archive import drop_superseded
+
+    for p in drop_superseded(sorted(glob.glob(f"{a.smoke}/**/episode.json", recursive=True))):
         new = summarize(Path(p), a.r3)
         old = None
         if a.r3:

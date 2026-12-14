@@ -46,7 +46,11 @@ from pathlib import Path
 ARCHIVED_END_REASONS_TO_CLEAR = {"parse_failed"}
 # The runner ends an episode with "agent_error:<Type>: ..." only for transport or
 # billing failures (interface/runner.py) — an infra outcome, never a model one.
-INFRA_KILL_PREFIXES = ("agent_error:",)
+# A resume that was itself cut short ("resume_interrupted:<why>": the new-query
+# limit, a transport failure) is the same kind of stop, so it can be resumed again.
+INFRA_KILL_PREFIXES = ("agent_error:", "resume_interrupted:")
+# Written into a continued episode's directory: which archive it continues.
+RESUMED_FROM = "resumed_from.json"
 # The stepper's in-progress default (see EpisodeStepper.start()).
 IN_PROGRESS_END_REASON = "max_steps"
 
@@ -54,6 +58,19 @@ IN_PROGRESS_END_REASON = "max_steps"
 # --------------------------------------------------------------------------
 # Pure helpers (no harness imports; unit-testable from the main checkout).
 # --------------------------------------------------------------------------
+
+def drop_superseded(episode_paths: list) -> list:
+    """Leave out every episode.json that a continued episode in the same list
+    replaces (its directory is named by the other's resumed_from.json), so the
+    original and its continuation are not both counted."""
+    paths = [Path(p) for p in episode_paths]
+    replaced = set()
+    for path in paths:
+        marker = path.parent / RESUMED_FROM
+        if marker.is_file():
+            replaced.add(Path(json.loads(marker.read_text(encoding="utf-8"))["archive_dir"]).resolve())
+    return [p for p in paths if p.parent.resolve() not in replaced]
+
 
 def trailing_parse_failures(query_records: list[dict]) -> int:
     """parse_failures resets to 0 on any successfully parsed reply, so the
@@ -159,7 +176,7 @@ def drive_continue_loop(stepper, agent, *, max_new_queries: int, log=print, rese
     while (messages := stepper.next_query()) is not None:
         if getattr(agent, "exhausted", False):
             stopped_early = "scripted_agent_exhausted"
-        elif new_queries >= max_new_queries:
+        elif max_new_queries is not None and new_queries >= max_new_queries:
             stopped_early = f"max_new_queries({max_new_queries})"
         if stopped_early:
             # next_query already reserved this query's index; roll it back so
@@ -394,8 +411,10 @@ def main() -> int:
     ap.add_argument("--out-dir", required=True, type=Path,
                     help="fresh dir for resumed-episode artifacts")
     ap.add_argument("--mode", required=True, choices=["replay-verify", "continue"])
-    ap.add_argument("--max-new-queries", type=int, default=200,
-                    help="safety cap on NEW model queries in continue mode")
+    ap.add_argument("--max-new-queries", type=int, default=None,
+                    help="stop after this many NEW model queries in continue mode (default: no limit; the "
+                         "episode's own step budget and --spend-cap-usd bound it). An episode stopped "
+                         "here ends as resume_interrupted and can be resumed again.")
     ap.add_argument("--timeout", type=float, default=None,
                     help="override the archived per-call socket timeout (seconds). "
                          "Client patience only — no effect on sampling or on "
@@ -566,6 +585,12 @@ def main() -> int:
     result = stepper.result()
     if stopped_early:
         result["end_reason"] = f"resume_interrupted:{stopped_early}"
+    # What the as-run pipeline stamped on the episode (the 3D ``render`` block,
+    # phase caps): the continued episode is the same run, and a later resume
+    # needs the render block to rebuild the backend.
+    for key in ("pass", "max_tokens", "max_model_len", "phase_label", "render"):
+        if episode.get(key) is not None and result.get(key) is None:
+            result[key] = episode[key]
     # Re-attach archived image payloads so the old flush path re-writes the
     # replayed queries' images instead of silently dropping the references.
     missing_images = rehydrate_agent_messages(result["transcript"], archive_dir)
@@ -573,6 +598,14 @@ def main() -> int:
         print(f"  note: {missing_images} archived query image(s) were absent from "
               "the archive and recorded as text placeholders")
     episode_path = flush_episode_log(result, out_dir)
+    # The continued directory is a complete archive of its own (it can be
+    # resumed again), and says which one it replaces so a report counts one.
+    (out_dir / "run_inputs.json").write_text(json.dumps(run_inputs, indent=2), encoding="utf-8")
+    (out_dir / RESUMED_FROM).write_text(json.dumps({
+        "archive_dir": str(archive_dir), "archived_end_reason": episode.get("end_reason"),
+        "archived_steps_used": episode.get("steps_used"), "archived_query_count": episode.get("query_count"),
+        "new_queries": new_queries,
+    }, indent=2), encoding="utf-8")
 
     print("=== continue outcome ===")
     print(f"  end_reason: {result['end_reason']}")

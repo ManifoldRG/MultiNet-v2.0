@@ -82,7 +82,7 @@ def test_build_checkpoint_payload_clears_an_agent_error_kill():
 
 @pytest.mark.parametrize(
     "end_reason",
-    ["stalled", "truncated", "max_steps", "wrong_done", "resume_interrupted:agent_error:X", None],
+    ["stalled", "truncated", "max_steps", "wrong_done", "harness_error:RuntimeError: x", None],
 )
 def test_build_checkpoint_payload_refuses_model_outcomes(end_reason):
     with pytest.raises(SystemExit):
@@ -399,3 +399,47 @@ def test_recorded_render_returns_the_shared_3d_block():
 
     block = {**_RENDER_3D, "frame_pixels": 160}
     assert recorded_render({"render": block}, {"render": dict(block), "backend": "x"}) == block
+
+
+@pytest.mark.parametrize("render", [None, "3d"])
+def test_a_resume_that_was_cut_short_can_be_resumed_again(tmp_path: Path, render):
+    """The continued directory is a full archive: run_inputs.json, the render block,
+    an end reason the driver clears. It names the archive it replaces."""
+    import json
+    import subprocess
+    import sys
+
+    from scripts.resume_from_archive import RESUMED_FROM, build_checkpoint_payload, drop_superseded
+
+    if render:
+        pytest.importorskip("mujoco")
+    repo = Path(__file__).resolve().parents[1]
+    archive = _parse_failed_archive(tmp_path, _RENDER_3D if render else None)
+
+    def go(src: Path, out: Path):
+        return subprocess.run(
+            [sys.executable, str(repo / "scripts" / "resume_from_archive.py"), "--archive-dir", str(src),
+             "--repo-root", str(repo), "--out-dir", str(out), "--mode", "continue", "--stuck-rule", "portal-recovers",
+             "--agent", "scripted:TURN_LEFT"], capture_output=True, text=True, timeout=300)
+
+    first = go(archive, tmp_path / "out1")
+    assert first.returncode == 0, first.stdout + first.stderr
+    one = json.loads((tmp_path / "out1" / "episode.json").read_text())
+    assert one["end_reason"] == "resume_interrupted:scripted_agent_exhausted"
+    assert build_checkpoint_payload(one)["finished"] is False
+    assert (one.get("render") is not None) == bool(render)
+    second = go(tmp_path / "out1", tmp_path / "out2")
+    assert second.returncode == 0, second.stdout + second.stderr
+    two = json.loads((tmp_path / "out2" / "episode.json").read_text())
+    assert two["steps_used"] == one["steps_used"] + 2 and (two.get("render") is not None) == bool(render)
+    assert json.loads((tmp_path / "out2" / RESUMED_FROM).read_text())["archive_dir"] == str((tmp_path / "out1").resolve())
+    every = [archive / "episode.json", tmp_path / "out1" / "episode.json", tmp_path / "out2" / "episode.json"]
+    assert drop_superseded(every) == [tmp_path / "out2" / "episode.json"]
+
+
+def test_no_new_query_limit_by_default():
+    from scripts.resume_from_archive import drive_continue_loop
+
+    stepper, agent = _FakeStepper(rounds=250), _FakeAgent(replies=["x"] * 250)
+    new_queries, stopped = drive_continue_loop(stepper, agent, max_new_queries=None, log=lambda *_: None)
+    assert (new_queries, stopped) == (250, None)
