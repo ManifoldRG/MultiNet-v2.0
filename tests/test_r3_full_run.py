@@ -469,3 +469,32 @@ def test_stop_is_refused_before_the_artifacts_were_pulled(tmp_path):
     assert r.returncode == 0
     called = (tmp_path / "REAL_GCLOUD_CALLED").read_text()  # the fake binary: STOP, never delete
     assert "instances stop c" in called and "instances stop w" in called and "delete" not in called
+
+
+def test_two_launches_at_once_cannot_both_take_the_headroom_or_an_episode(registry, scored, tmp_path):
+    """Both were planned against the same ledger; `launching` checked only the name."""
+    ledger = tmp_path / "ledger.json"
+    files = {}
+    for stage, view in (("x", "nl"), ("y", "2d"), ("z", "nl")):
+        p = plan(registry, scored, stage=stage, view=view, total_cap_usd=200, ledger={"stages": {}},
+                 models=["fable52"], out_dir=tmp_path / stage)
+        assert p["problems"] == []  # each fits alone under $200 ($85, $170, $85)
+        files[stage] = tmp_path / stage / "stage.json"
+        files[stage].write_text(json.dumps({k: v for k, v in p.items() if k != "config"}))
+    assert full.main(["ledger", "launching", "--stage-json", str(files["x"]), "--ledger", str(ledger)]) == 0
+    with pytest.raises(SystemExit, match="above the run total cap"):
+        full.main(["ledger", "launching", "--stage-json", str(files["y"]), "--ledger", str(ledger)])
+    with pytest.raises(SystemExit, match="started by another stage since the plan"):
+        full.main(["ledger", "launching", "--stage-json", str(files["z"]), "--ledger", str(ledger)])
+    assert list(json.loads(ledger.read_text())["stages"]) == ["r3full-x-nl"]
+
+    # A launch that failed before its coordinator started is cleared by name, and only then.
+    with pytest.raises(SystemExit, match="only a failed launch"):
+        full.main(["ledger", "abandon", "r3full-y-2d", "--ledger", str(ledger)])
+    assert full.main(["ledger", "abandon", "r3full-x-nl", "--ledger", str(ledger)]) == 0
+    after = json.loads(ledger.read_text())
+    assert after["stages"] == {} and after["abandoned"][0]["run_id"] == "r3full-x-nl"
+    assert full.main(["ledger", "launching", "--stage-json", str(files["z"]), "--ledger", str(ledger)]) == 0
+    assert full.main(["ledger", "launched", "--stage-json", str(files["z"]), "--ledger", str(ledger)]) == 0
+    with pytest.raises(SystemExit, match="only a failed launch"):
+        full.main(["ledger", "abandon", "r3full-z-nl", "--ledger", str(ledger)])

@@ -12,6 +12,7 @@
 #   ./launch_r3_full.sh requeue RUN_ID UNIT_ID          # the only way a died/capped episode runs again
 #   ./launch_r3_full.sh close RUN_ID UNIT_ID            # a stale unit whose worker is gone: failed, keeps its spend
 #   ./launch_r3_full.sh recover RUN_ID UNIT_ID          # a killed episode's replies, from its last checkpoint (no model call)
+#   ./launch_r3_full.sh abandon RUN_ID                  # free the ledger entry of a launch that failed before it started
 #   ./launch_r3_full.sh set-total-cap RUN_ID USD        # raise or lower a running stage's cap
 #   ./launch_r3_full.sh finalize RUN_ID                 # aggregate, pull artifacts to $DEST, close the ledger entry
 #   ./launch_r3_full.sh stop RUN_ID                     # STOP the stage's VMs (refused before finalize)
@@ -180,6 +181,13 @@ cmd_requeue() {
   coord_budget "$1" --budget-action requeue --unit-id "$2"
 }
 
+cmd_abandon() {  # RUN_ID: free the ledger entry of a launch that failed before its coordinator prepared the job
+  local run_id="${1:?usage: abandon RUN_ID}"
+  echo "abandon $run_id: only if the launch failed BEFORE the coordinator started (check: ./launch_r3_full.sh status $run_id" >&2
+  echo "  fails or shows no unit started). A stage that started episodes must be finalized instead." >&2
+  [[ "$DRY" == "1" ]] && { echo "DRY-RUN ledger abandon $run_id"; return 0; }
+  "$PY" -m scripts.r3_full_run ledger abandon "$run_id" --ledger "$R3_LEDGER"
+}
 cmd_close() {  # RUN_ID UNIT_ID: a stale unit whose worker is gone becomes failed, charged what it reported
   local run_id="${1:?usage: close RUN_ID UNIT_ID}" unit="${2:?usage: close RUN_ID UNIT_ID}"
   coord_budget "$run_id" --budget-action close --unit-id "$unit"
@@ -257,6 +265,7 @@ case "$CMD" in
   requeue) cmd_requeue "$@" ;;
   recover) cmd_recover "$@" ;;
   close) cmd_close "$@" ;;
+  abandon) cmd_abandon "$@" ;;
   set-total-cap) cmd_set_total_cap "$@" ;;
   finalize) cmd_finalize "$@" ;;
   stop) cmd_stop "$@" ;;

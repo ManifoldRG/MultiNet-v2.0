@@ -452,7 +452,18 @@ def _cmd_plan(a: argparse.Namespace) -> int:
 
 
 def _cmd_ledger(a: argparse.Namespace) -> int:
+    """Every ledger action reads, checks and writes under one file lock, so two
+    launches started at once cannot both take the same headroom or episode."""
+    import fcntl
+
     path = Path(a.ledger)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_name(path.name + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _ledger_action(a, path)
+
+
+def _ledger_action(a: argparse.Namespace, path: Path) -> int:
     ledger = load_ledger(path)
     if a.action == "show":
         held = 0.0
@@ -473,12 +484,35 @@ def _cmd_ledger(a: argparse.Namespace) -> int:
                 raise SystemExit(f"{plan['run_id']} is not launchable: {plan['problems']}")
             if existing is not None:
                 raise SystemExit(f"{plan['run_id']} is already in the ledger ({existing['status']}).")
+            # The plan was checked against the ledger as it was when planned; another
+            # launch may have reserved since. Check again against the ledger as it is.
+            held = sum(stage_held_usd(s) for s in ledger["stages"].values())
+            if held + float(plan["stage_cap_usd"]) > float(plan["total_cap_usd"]) + 1e-9:
+                raise SystemExit(
+                    f"{plan['run_id']}: stage cap ${plan['stage_cap_usd']:,.2f} + ${held:,.2f} held by other stages is "
+                    f"above the run total cap ${plan['total_cap_usd']:,.2f} (another stage was reserved since the plan).")
+            taken = started_episodes(ledger)
+            twice = sorted(e["key"] for e in plan["episodes"] if e["key"] in taken and e["key"] not in plan.get("relaunch", []))
+            if twice:
+                raise SystemExit(f"{plan['run_id']}: {len(twice)} episode(s) were started by another stage since the "
+                                 f"plan: {twice[:3]} ...")
             ledger["stages"][plan["run_id"]] = ledger_entry(plan, "launching")
         else:
             if existing is None or existing["status"] != "launching":
                 raise SystemExit(f"{plan['run_id']} is not in the ledger as launching.")
             existing["status"] = "launched"
         save_ledger(path, ledger)
+        return 0
+    if a.action == "abandon":
+        # The operator's statement that a launch failed before its coordinator
+        # prepared the job: no episode started, nothing was spent. Frees the entry.
+        stage = ledger["stages"].get(a.run_id)
+        if stage is None or stage["status"] != "launching":
+            raise SystemExit(f"{a.run_id} is not in the ledger as launching "
+                             f"({None if stage is None else stage['status']}); only a failed launch can be abandoned.")
+        ledger.setdefault("abandoned", []).append({**ledger["stages"].pop(a.run_id), "run_id": a.run_id})
+        save_ledger(path, ledger)
+        print(f"{a.run_id}: launching entry removed; its ${stage['stage_cap_usd']:,.2f} is free again")
         return 0
     if a.action == "finalize":
         report = json.loads(Path(a.report).read_text(encoding="utf-8"))
@@ -520,7 +554,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("--strict", action="store_true", help="exit 1 when a stage is not launchable")
     p.set_defaults(fn=_cmd_plan)
     q = sub.add_parser("ledger")
-    q.add_argument("action", choices=["show", "launching", "launched", "finalize", "stage-cap"], nargs="?", default="show")
+    q.add_argument("action", choices=["show", "launching", "launched", "finalize", "stage-cap", "abandon"], nargs="?", default="show")
     q.add_argument("run_id", nargs="?")
     q.add_argument("usd", nargs="?", type=float)
     q.add_argument("--stage-json")
