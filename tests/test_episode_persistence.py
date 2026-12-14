@@ -117,7 +117,13 @@ def test_a_harness_stop_is_flagged_and_left_out_of_success_rates(tmp_path, score
     assert (overall["n"], overall["success_rate"], overall["n_infra_stop"]) == (2, 0.5, 1)
     assert overall["tokens_total"] == 3 * row["tokens"]  # what was paid for, capped row included
     by_model = reports.scoring_calibration_summary(rows, {}, {})["success_rate_by_model"][row["agent_or_model"]]
-    assert by_model == {"n": 2, "success_rate": 0.5, "n_infra_stop": 1}
+    # Both ways: over the episodes the model ended (1 of 2), and over all three with the
+    # capped one as its own class, so capping long episodes cannot lift the rate unseen.
+    assert by_model == {"n": 2, "success_rate": 0.5, "n_all": 3, "success_rate_all": pytest.approx(1 / 3),
+                        "n_infra_stop": 1, "n_spend_cap": 1, "infra_stop_by_kind": {"spend_cap": 1}}
+    assert (overall["n_all"], overall["success_rate_all"], overall["n_spend_cap"]) == (3, pytest.approx(1 / 3), 1)
+    clean = reports.model_report(rows[:2], {}, row["agent_or_model"], "r")["overall"]
+    assert (clean["n"], clean["n_all"], clean["success_rate"], clean["success_rate_all"], clean["n_infra_stop"]) == (2, 2, 0.5, 0.5, 0)
 
     # The serial path keeps a harness-stopped episode instead of paying for it again, and says so.
     payload = dict(plan["units"][0], **store._unit_payload(plan, plan["units"][0]))
