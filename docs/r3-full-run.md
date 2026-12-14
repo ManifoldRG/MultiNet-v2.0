@@ -45,7 +45,20 @@ Worst case of the whole run (every episode at its cap): **$10,260**.
 5. A finished episode never runs again: not on re-prepare, restart or a later
    stage (the ledger leaves out every episode an earlier stage started; name
    it with `--relaunch view:model:maze` to run it on purpose).
-6. The plan step builds every agent with no network call (Flex on a model
+6. A reply lost after its request was sent (timeout, dropped connection) is
+   probably billed: the request is not streamed. Each lost attempt holds a
+   worst-case call while the call is open and is then charged what the call
+   that got through cost. These amounts are estimates, marked
+   `lost_attempts` / `estimated_lost_usd` in both spend logs: reconcile them
+   against the invoice. Only a failure before the request left costs nothing.
+   A cap reached while retrying ends the episode as an agent error and halts.
+7. Every assignment has an attempt token. An earlier attempt of a requeued or
+   closed unit that is still alive somewhere is told to stop at its next
+   call and can upload nothing.
+8. The launch refuses, before any VM exists, on a dirty tree, a missing key
+   or an empty cap; the coordinator VM refuses to prepare a job without a
+   total cap (`REQUIRE_BUDGET=1`, set by the launcher).
+9. The plan step builds every agent with no network call (Flex on a model
    without it, an unpriced capped model, an unknown key fail there) and checks
    the static scores, before any VM exists.
 
@@ -78,8 +91,19 @@ export PRESCORED_TASKS=$PWD/artifacts/r3_prescored_a8dfde7/prescored
 export DEST=$PWD/Multinet-v2-results/r3-full   # where finalize pulls to
 ```
 
-`MAX_RUN_DURATION - R3_ASSIGN_WINDOW` must cover the longest episode: one in
-flight when GCP stops a VM ends there (see "A killed episode").
+Both clocks count from the start of the launch: the launcher takes the
+instant before it creates the VMs, the coordinator stops assigning at that
+instant plus `R3_ASSIGN_WINDOW`, and GCP stops each VM `MAX_RUN_DURATION`
+after its creation. Preparing the job again does not move the deadline. The
+launch output prints the last start, the earliest VM stop and how long an
+episode started last has to finish; an episode in flight when a VM stops
+ends there (see "A killed episode"). The two values are the operator's
+decision.
+
+Two launches may be started at the same time: the ledger reserves a stage
+under a file lock and re-checks the run total and every episode. If a launch
+fails before its coordinator started (nothing was spent), free its entry with
+`./launch_r3_full.sh abandon RUN_ID`; otherwise finalize it.
 
 ## Steps
 
@@ -92,10 +116,12 @@ flight when GCP stops a VM ends there (see "A killed episode").
 3. Watch: `./launch_r3_full.sh spend r3full-a1-nl` (live log, one line per
    heartbeat and outcome) and `status r3full-a1-nl` (every unit: status,
    outcome, spend, charge). `pause` / `resume` act within one heartbeat.
-4. `./launch_r3_full.sh finalize r3full-a1-nl`: aggregates, pulls the
-   coordinator's artifacts and every worker's directory to `$DEST/<run id>`,
-   checks them, closes the ledger entry at what was charged. It refuses while
-   an episode is in flight.
+4. `./launch_r3_full.sh finalize r3full-a1-nl`: seals the coordinator (it
+   never assigns again, not after `resume`; refused while an episode is in
+   flight or stale), aggregates, pulls the coordinator's artifacts and every
+   worker's directory to `$DEST/<run id>`, checks them, closes the ledger
+   entry at what was charged. Episodes still pending in a sealed stage were
+   never started and are offered to later stages.
 5. `./launch_r3_full.sh stop r3full-a1-nl`: STOPs the VMs (never deletes;
    refused before finalize unless `STOP_WITHOUT_EGRESS=1`).
 6. Step up: one Fable episode per view, then the rest per view, e.g.
@@ -108,13 +134,20 @@ flight when GCP stops a VM ends there (see "A killed episode").
 
 - `status` shows `outcome`: `completed`, `cap_hit` (its own cap; expected),
   `agent_error` (provider or harness failure; assignment is halted).
+- `stale`: no heartbeat from the unit's worker for 300 s. Assignment halts and
+  the unit holds its full cap. If the worker was only cut off (a coordinator
+  restart or outage) it takes the unit back and the halt lifts by itself. If
+  the worker is gone: `close RUN_ID UNIT_ID` (the unit becomes failed and
+  keeps what it reported) or `requeue`, then `resume`.
 - Read the cause, fix it, `resume RUN_ID`. Run a stopped episode again only
   with `requeue RUN_ID UNIT_ID`: it restarts from step one, its first attempt
   stays charged and its artifacts move to `distributed/prior_attempts/`.
 - To continue instead of restarting, pull the episode directory and use
   `scripts/resume_from_archive.py --mode continue --spend-cap-usd ...`.
-- Rows of stopped episodes carry `infra_stop` in `episode_runs.jsonl` and are
-  left out of success rates.
+- Rows of stopped episodes carry `infra_stop` in `episode_runs.jsonl`
+  (`spend_cap`, `transport_at_cap`, `agent_error`, `harness_error`). Reports
+  give `success_rate` without them and `success_rate_all` over every episode,
+  with `n_spend_cap`: a cap falls on long episodes, so read both.
 
 ### A killed episode
 
