@@ -11,6 +11,8 @@ import contextlib
 import dataclasses
 import json
 import logging
+import os
+import re
 import shutil
 import socket
 import tarfile
@@ -79,6 +81,10 @@ PAUSE_FILENAME = "PAUSE"
 SPEND_LOG_FILENAME = "spend_log.jsonl"
 BUDGET_REPORT_FILENAME = "budget_report.json"
 PRIOR_ATTEMPTS_DIR = "prior_attempts"
+# A running unit's latest per-query checkpoint, shipped by its worker with the
+# heartbeat (without the request files): what survives a worker VM that is gone.
+PARTIAL_DIR = "partial"
+RECOVERED_DIR = "recovered"
 WORKER_SPEND_DIR = "spend"
 UNIT_SPEND_LOG = "spend.jsonl"
 _BUDGET_PROVIDERS = ("claude", "openai")
@@ -1249,8 +1255,11 @@ class CoordinatorStore:
             keep = _distributed_root(self.artifacts_root) / PRIOR_ATTEMPTS_DIR / f"{unit_id}.{n}"
             run_dir = self.artifacts_root / unit["run_dir"]
             archive = _uploads_root(self.artifacts_root) / f"{unit_id}.tar.gz"
-            if run_dir.exists() or archive.exists():
+            partial = self.partial_path(unit_id)
+            if run_dir.exists() or archive.exists() or partial.exists():
                 keep.mkdir(parents=True, exist_ok=True)
+                if partial.exists():
+                    partial.replace(keep / partial.name)
                 if run_dir.exists():
                     run_dir.replace(keep / "run")
                 if archive.exists():
@@ -1349,6 +1358,47 @@ class CoordinatorStore:
             if other and other.get("model_group") == unit.get("model_group"):
                 active += 1
         return active < limit
+
+    def partial_path(self, unit_id: str) -> Path:
+        return _distributed_root(self.artifacts_root) / PARTIAL_DIR / f"{unit_id}.checkpoint.json"
+
+    def partial(self, worker_id: str, unit_id: str, body: bytes) -> dict[str, Any]:
+        """Keep the latest checkpoint a worker shipped for a unit it is running."""
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", unit_id):
+            raise ValueError(f"bad unit id {unit_id!r}")
+        json.loads(body)  # a torn or foreign payload never replaces a good checkpoint
+        path = self.partial_path(unit_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + f".{worker_id}.tmp")
+        tmp.write_bytes(body)
+        os.replace(tmp, path)
+        return {"ok": True, "bytes": len(body)}
+
+    def recover(self, unit_id: str, checkpoint: Optional[Path] = None) -> dict[str, Any]:
+        """Write the episode directory of a killed unit from its checkpoint (the
+        one its worker shipped, unless another is named) under
+        distributed/recovered/. Calls no model and changes no unit state."""
+        plan = _read_json(plan_path(self.artifacts_root))
+        unit = next((u for u in plan["units"] if u["unit_id"] == unit_id), None)
+        if unit is None:
+            raise ValueError(f"Unknown unit {unit_id}.")
+        checkpoint = Path(checkpoint) if checkpoint else self.partial_path(unit_id)
+        if not checkpoint.is_file():
+            raise ValueError(f"No checkpoint for unit {unit_id} at {checkpoint}.")
+        payload = self._unit_payload(plan, unit)
+        payload.pop("budget", None)
+        out_root = _distributed_root(self.artifacts_root) / RECOVERED_DIR
+
+        def no_model(*_a: Any, **_k: Any) -> tuple[Any, None]:
+            def refuse(_messages: Any) -> str:
+                raise RuntimeError("recovery never calls the model")
+            return refuse, None
+
+        run_assigned_unit(payload, artifacts_root=out_root, agent_factory=no_model, force=True, recover_from=checkpoint)
+        run_dir = out_root / unit["run_dir"]
+        episode = _read_json(run_dir / "episode.json")
+        return {"unit_id": unit_id, "run_dir": str(run_dir), "steps_used": episode.get("steps_used"),
+                "query_count": episode.get("query_count"), "end_reason": episode.get("end_reason")}
 
     def _unit_payload(self, plan: dict[str, Any], unit: dict[str, Any]) -> dict[str, Any]:
         task_id = unit["task_id"]
@@ -1474,6 +1524,13 @@ class CoordinatorClient:
         )
         return self._open_json(req)
 
+    def partial(self, worker_id: str, unit_id: str, body: bytes) -> dict[str, Any]:
+        query = urllib.parse.urlencode({"worker_id": worker_id, "unit_id": unit_id})
+        req = urllib.request.Request(
+            f"{self.base_url}/partial?{query}", data=body, headers={"Content-Type": "application/json"}, method="POST"
+        )
+        return self._open_json(req)
+
     def status(self) -> dict[str, Any]:
         return self._json("GET", "/status", None)
 
@@ -1538,6 +1595,13 @@ def make_coordinator_server(
                         200,
                         store.upload(worker_id, unit_id, body, None if spend is None else float(spend)),
                     )
+                    return
+
+                if parsed.path == "/partial":
+                    params = urllib.parse.parse_qs(parsed.query)
+                    body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                    self._send_json(200, store.partial((params.get("worker_id") or [""])[0],
+                                                       (params.get("unit_id") or [""])[0], body))
                     return
 
                 payload = self._read_json_body()
@@ -1832,6 +1896,7 @@ def run_assigned_unit(
     force: bool = False,
     progress: Optional[ProgressCounter] = None,
     budget_gate: Optional[BudgetGate] = None,
+    recover_from: Optional[Path] = None,
 ) -> tuple[dict[str, Any], Optional[float]]:
     artifacts_root = Path(artifacts_root)
     render = _unit_render(unit)
@@ -1874,6 +1939,7 @@ def run_assigned_unit(
         conditions=unit.get("condition_set"),
         render=render,
         force=force,
+        recover_from=recover_from,
     )
     if result is None:
         raise RuntimeError(f"Assigned unit {unit['unit_id']} is not runnable.")
@@ -1926,6 +1992,22 @@ def _safe_heartbeat(
         return False
 
 
+def _ship_checkpoint(client: Any, worker_id: str, unit_id: str, checkpoint: Path, shipped: list[int]) -> None:
+    """Send the unit's checkpoint to the coordinator when it changed since the
+    last send. Best effort: the copy on this worker's disk stays the full one."""
+    send = getattr(client, "partial", None)
+    try:
+        stamp = checkpoint.stat().st_mtime_ns
+        if send is None or stamp == shipped[0]:
+            return
+        send(worker_id, unit_id, checkpoint.read_bytes())
+        shipped[0] = stamp
+    except FileNotFoundError:
+        return
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Could not ship the checkpoint of unit %s (will retry): %s", unit_id, exc)
+
+
 def _process_assigned_unit(
     client: Any,
     worker_id: str,
@@ -1954,9 +2036,13 @@ def _process_assigned_unit(
         if gate.spend_log.exists():  # a requeued unit starts a fresh per-call log
             gate.spend_log.unlink()
 
+    checkpoint = pipeline.episode_checkpoint_path(Path(artifacts_root) / unit["run_dir"])
+    shipped = [0]
+
     def heartbeat_loop() -> None:
         while not stop_heartbeat.wait(heartbeat_interval_seconds):
             _safe_heartbeat(client, worker_id, unit_id, progress.count, gate)
+            _ship_checkpoint(client, worker_id, unit_id, checkpoint, shipped)
 
     hb = threading.Thread(target=heartbeat_loop, daemon=True)
     try:
@@ -2628,6 +2714,10 @@ def dispatch_distributed_role(args: Any) -> None:
             if not args.unit_id:
                 raise SystemExit("--unit-id is required for --budget-action requeue.")
             result = store.requeue(args.unit_id)
+        elif action == "recover":
+            if not args.unit_id:
+                raise SystemExit("--unit-id is required for --budget-action recover.")
+            result = store.recover(args.unit_id)
         else:
             result = store.budget_report()
         print(json.dumps(result, indent=2))

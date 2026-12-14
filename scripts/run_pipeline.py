@@ -742,9 +742,15 @@ def _run_one_unit(
     phase: Optional[dict[str, Any]] = None,
     render: Optional["RenderSettings"] = None,
     force: bool = False,
+    recover_from: Optional[Path] = None,
 ) -> Optional[tuple[dict[str, Any], Optional[float]]]:
-    """Run Stage 3/4 for exactly one task/model/seed/prompt variant."""
-    from pipeline.run_stage3 import run_episode
+    """Run Stage 3/4 for exactly one task/model/seed/prompt variant.
+
+    The episode is checkpointed before every model call to
+    ``episode_checkpoint_path(run_dir)``. ``recover_from`` names such a file left
+    by a killed run: the episode directory is then written from it, without
+    calling the model."""
+    from pipeline.run_stage3 import recover_episode, run_episode
 
     task_id = row["task_id"]
     scored_static = static_by_task[task_id]
@@ -788,12 +794,19 @@ def _run_one_unit(
             f"max_steps {prep.runtime_spec.max_steps}",
             flush=True,
         )
-        episode = run_episode(
+        episode_kwargs: dict[str, Any] = {"checkpoint_path": episode_checkpoint_path(prep.run_dir)}
+        run_or_recover = run_episode
+        if recover_from is not None:
+            run_or_recover = lambda source, cfg, _agent, seed_, out, **kw: recover_episode(  # noqa: E731
+                recover_from, source, cfg, seed_, out, **kw)
+            episode_kwargs = {}
+        episode = run_or_recover(
             prep.source,
             prep.experiment_config,
             agent,
             seed,
             prep.run_dir,
+            **episode_kwargs,
             max_steps=prep.runtime_spec.max_steps,
             provenance={
                 **_phase_episode_provenance(phase, model_config),
@@ -806,6 +819,13 @@ def _run_one_unit(
         prep.write_run_inputs(extras={"phase": phase} if phase else None)
 
     return prep.score_episode(episode)
+
+
+def episode_checkpoint_path(run_dir: Path) -> Path:
+    """Where a running episode keeps its per-query checkpoint: beside its run
+    directory (which is rebuilt when the episode is flushed)."""
+    run_dir = Path(run_dir)
+    return run_dir.with_name(run_dir.name + ".checkpoint.json")
 
 
 def _write_aggregate(
@@ -1368,8 +1388,9 @@ def main(argv: Optional[list[str]] = None) -> None:
         help="coordinator-prepare: fail instead of static-scoring a task with no current bundle.",
     )
     parser.add_argument(
-        "--budget-action", choices=["show", "pause", "resume", "requeue", "set-total-cap"], default="show",
-        help="coordinator-budget: what to do (requeue needs --unit-id).",
+        "--budget-action", choices=["show", "pause", "resume", "requeue", "set-total-cap", "recover"], default="show",
+        help="coordinator-budget: what to do (requeue and recover need --unit-id). recover writes the episode "
+             "of a killed unit from the checkpoint its worker last shipped, without calling the model.",
     )
     parser.add_argument("--unit-id", help="coordinator-budget --budget-action requeue: the unit to hand out again.")
     # Single-model fallback (when --run-config is not supplied):

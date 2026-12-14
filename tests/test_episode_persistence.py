@@ -1,0 +1,92 @@
+"""A paid episode is on disk before every model call: a killed process, a
+failing environment step and a lost worker VM all leave the replies paid for."""
+
+from __future__ import annotations
+
+import json
+import time
+
+import pytest
+
+from interface.episode_step import EpisodeStepper
+from scripts import distributed_run_pipeline as dist
+from scripts import run_pipeline as pipeline
+from tests.test_budgeted_job import TASKS, fable, prepare, scored, transport, units, work  # noqa: F401
+
+
+def _one_unit(tmp_path, scored, total_cap=None):
+    store, plan = prepare(tmp_path, scored, {"fable": fable(tasks=TASKS[:1], spend_cap_usd=100)}, total_cap=total_cap)
+    return store, plan["units"][0]
+
+
+def test_a_killed_episode_is_recovered_from_its_checkpoint(tmp_path, scored, transport):
+    store, unit = _one_unit(tmp_path, scored)
+    payload = store.assign(store.register({"capabilities": {"model_group": "fable"}})["worker_id"],
+                           {"model_group": "fable"})["unit"]
+
+    def kill(n):
+        if n == 3:
+            raise KeyboardInterrupt  # as a SIGKILL would: nothing after this line runs
+    transport.after_call = kill
+    worker = tmp_path / "w"
+    with pytest.raises(KeyboardInterrupt):
+        dist.run_assigned_unit(payload, artifacts_root=worker)
+    run_dir = worker / unit["run_dir"]
+    checkpoint = pipeline.episode_checkpoint_path(run_dir)
+    assert not (run_dir / "episode.json").exists() and checkpoint.is_file()
+    saved = json.loads(checkpoint.read_text())
+    assert sum(r["kind"] == "query" for r in saved["transcript"]) == 2  # the two replies paid for
+
+    # The heartbeat ships that file (not its request parts) to the coordinator ...
+    shipped = [0]
+    dist._ship_checkpoint(store, "w", unit["unit_id"], checkpoint, shipped)
+    dist._ship_checkpoint(store, "w", unit["unit_id"], checkpoint, shipped)  # unchanged: not sent again
+    assert json.loads(store.partial_path(unit["unit_id"]).read_text()) == saved
+    with pytest.raises(ValueError):
+        store.partial("w", unit["unit_id"], b'{"torn": ')
+    # ... where the episode is written from it with no model call, as an infra stop.
+    transport.after_call = lambda n: pytest.fail("recovery called the model")
+    got = store.recover(unit["unit_id"])
+    episode = json.loads((tmp_path / "coord" / "distributed" / "recovered" / unit["run_dir"] / "episode.json").read_text())
+    assert got["query_count"] == episode["query_count"] == 2 and episode["steps_used"] == 2
+    assert episode["end_reason"].startswith("agent_error:ProcessKilled") and episode["success"] is False
+    assert [r["action"] for r in episode["transcript"] if r["kind"] == "step"] == ["TURN_LEFT", "TURN_LEFT"]
+
+    # Running the unit again keeps the killed attempt's checkpoint, and a finished episode leaves none.
+    transport.after_call = None
+    dist.run_assigned_unit(payload, artifacts_root=worker, force=True)
+    assert (run_dir / "episode.json").is_file() and not checkpoint.exists()
+    assert checkpoint.with_name(checkpoint.name + ".killed-1").is_file()
+
+
+def test_a_failing_environment_step_keeps_the_paid_transcript(tmp_path, scored, transport, monkeypatch):
+    store, unit = _one_unit(tmp_path, scored)
+    payload = store.assign("w", {"model_group": "fable"})["unit"]
+    real, calls = EpisodeStepper.next_query, []
+
+    def next_query(self):
+        calls.append(1)
+        if len(calls) == 3:
+            raise RuntimeError("render failed")
+        return real(self)
+    monkeypatch.setattr(EpisodeStepper, "next_query", next_query)
+    dist.run_assigned_unit(payload, artifacts_root=tmp_path / "w")
+    episode = json.loads((tmp_path / "w" / unit["run_dir"] / "episode.json").read_text())
+    assert episode["end_reason"] == "harness_error:RuntimeError: render failed" and episode["query_count"] == 2
+    assert len(transport.calls) == 2 and episode["success"] is False
+
+
+def test_a_running_worker_ships_its_checkpoint_with_the_heartbeat(tmp_path, scored, transport):
+    store, unit = _one_unit(tmp_path, scored, total_cap=500)
+    seen = []
+
+    def slow(n):
+        if n == 3:
+            time.sleep(0.4)  # several heartbeats
+            seen.append(json.loads(store.partial_path(unit["unit_id"]).read_text()))
+    transport.after_call = slow
+    work(store, tmp_path, "w", "fable")
+    assert sum(r["kind"] == "query" for r in seen[0]["transcript"]) == 2
+    assert units(store)[0]["status"] == "verified"
+    # The shipped copy stays until a requeue files it with the attempt it belongs to.
+    assert store.partial_path(unit["unit_id"]).exists()

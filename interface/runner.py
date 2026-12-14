@@ -7,7 +7,7 @@ import re
 import copy
 import logging
 from pathlib import Path
-from typing import Callable, List
+from typing import Any, Callable, List
 
 import numpy as np
 
@@ -253,7 +253,11 @@ class ExperimentRunner:
         *,
         verbose: bool = True,
         maze_path: str | Path | None = None,
+        on_query: Callable[[Any], None] | None = None,
     ) -> dict:
+        """``on_query(stepper)`` runs at every query boundary, before the model is
+        called: the point where the episode so far can be checkpointed. A failure
+        in it is logged and never ends the episode."""
         # Lazy import: episode_step imports helpers from this module, so a
         # top-level import here would be circular.
         from interface.episode_step import EpisodeStepper
@@ -261,7 +265,24 @@ class ExperimentRunner:
         stepper = EpisodeStepper(self, verbose=verbose, maze_path=maze_path)
         stepper.start()
         agent_error: str | None = None
-        while (messages := stepper.next_query()) is not None:
+        while True:
+            try:
+                # Stepping the environment, drawing the frame and building the
+                # prompt can fail too; the queries already paid for must still
+                # reach episode.json.
+                messages = stepper.next_query()
+            except Exception as exc:  # noqa: BLE001 — never lose paid work
+                agent_error = f"harness_error:{type(exc).__name__}: {exc}"[:200]
+                logger.exception("episode aborted by a harness error")
+                stepper.query_count = sum(1 for r in stepper.transcript if r.get("kind") == "query")
+                break
+            if messages is None:
+                break
+            if on_query is not None:
+                try:
+                    on_query(stepper)
+                except Exception:  # noqa: BLE001 — a checkpoint is a safety net only
+                    logger.exception("episode checkpoint failed; the episode continues")
             _reset_agent_usage(agent)
             try:
                 if hasattr(agent, "generate"):

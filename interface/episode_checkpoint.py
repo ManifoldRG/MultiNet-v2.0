@@ -139,14 +139,20 @@ def _checkpoint_record(rec: dict, parts: Path) -> dict:
     return out
 
 
-def _load_parts(transcript: list[dict], parts: Path) -> None:
-    """Inline each referenced request again, exactly as it was sent."""
+def _load_parts(transcript: list[dict], parts: Path, *, missing_ok: bool = False) -> None:
+    """Inline each referenced request again, exactly as it was sent. With
+    ``missing_ok`` a request whose part file is gone becomes a one-line note
+    (the copy of a checkpoint a worker ships off the VM carries no parts):
+    replay needs the actions and replies, not the requests."""
     cache: dict[Path, str] = {}
     for rec in transcript:
         ref = rec.get("agent_messages")
         if rec.get("kind") != "query" or not isinstance(ref, dict):
             continue
         part = parts / ref["part"]
+        if missing_ok and not part.is_file():
+            rec["agent_messages"] = [{"role": "user", "content": f"[request {ref['part']} not in this checkpoint copy]"}]
+            continue
         try:
             messages = json.loads(part.read_text(encoding="utf-8"))
             rec["agent_messages"] = deserialize_messages(messages, parts, cache)
@@ -170,7 +176,7 @@ def _canonical_state(snap: dict) -> dict:
     return out
 
 
-def resume_stepper(path: str | Path, *, runner) -> EpisodeStepper:
+def resume_stepper(path: str | Path, *, runner, missing_parts_ok: bool = False) -> EpisodeStepper:
     """Rebuild an ``EpisodeStepper`` from a checkpoint via deterministic replay.
 
     ``runner`` is a FRESH ``ExperimentRunner`` (its backend not yet reset). The
@@ -196,7 +202,7 @@ def resume_stepper(path: str | Path, *, runner) -> EpisodeStepper:
         )
 
     transcript = data["transcript"]
-    _load_parts(transcript, parts_dir(path))
+    _load_parts(transcript, parts_dir(path), missing_ok=missing_parts_ok)
     reset_rec = transcript[0]
     if reset_rec.get("kind") != "reset":
         raise ValueError("checkpoint transcript does not start with a reset record")
