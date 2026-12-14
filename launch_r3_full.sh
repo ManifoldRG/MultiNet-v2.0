@@ -10,6 +10,7 @@
 #   ./launch_r3_full.sh launch --stage a1 --view nl --models astra62 --mazes mix_all ... [--dry-run]
 #   ./launch_r3_full.sh status|spend|pause|resume RUN_ID [--dry-run]
 #   ./launch_r3_full.sh requeue RUN_ID UNIT_ID          # the only way a died/capped episode runs again
+#   ./launch_r3_full.sh close RUN_ID UNIT_ID            # a stale unit whose worker is gone: failed, keeps its spend
 #   ./launch_r3_full.sh recover RUN_ID UNIT_ID          # a killed episode's replies, from its last checkpoint (no model call)
 #   ./launch_r3_full.sh set-total-cap RUN_ID USD        # raise or lower a running stage's cap
 #   ./launch_r3_full.sh finalize RUN_ID                 # aggregate, pull artifacts to $DEST, close the ledger entry
@@ -179,6 +180,10 @@ cmd_requeue() {
   coord_budget "$1" --budget-action requeue --unit-id "$2"
 }
 
+cmd_close() {  # RUN_ID UNIT_ID: a stale unit whose worker is gone becomes failed, charged what it reported
+  local run_id="${1:?usage: close RUN_ID UNIT_ID}" unit="${2:?usage: close RUN_ID UNIT_ID}"
+  coord_budget "$run_id" --budget-action close --unit-id "$unit"
+}
 cmd_recover() {  # RUN_ID UNIT_ID: write a killed episode from the checkpoint its worker last shipped (no model call)
   local run_id="${1:?usage: recover RUN_ID UNIT_ID}" unit="${2:?usage: recover RUN_ID UNIT_ID}"
   coord_budget "$run_id" --budget-action recover --unit-id "$unit"
@@ -247,6 +252,7 @@ case "$CMD" in
   resume) cmd_resume "$@" ;;
   requeue) cmd_requeue "$@" ;;
   recover) cmd_recover "$@" ;;
+  close) cmd_close "$@" ;;
   set-total-cap) cmd_set_total_cap "$@" ;;
   finalize) cmd_finalize "$@" ;;
   stop) cmd_stop "$@" ;;

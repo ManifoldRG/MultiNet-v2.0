@@ -122,6 +122,11 @@ def work(store, tmp_path: Path, name: str, group: str, concurrency: int = 1, cli
     )
 
 
+def tok(unit: dict) -> str:
+    """The attempt token the coordinator handed out with a unit."""
+    return unit["budget"]["attempt"]
+
+
 def units(store) -> list[dict]:
     return store.budget_report()["units"]
 
@@ -207,10 +212,10 @@ class FlakyCoordinator:
     def __init__(self, store):
         self.store, self.down = store, False
 
-    def upload(self, worker_id, unit_id, archive_path, spend_usd=None):
+    def upload(self, worker_id, unit_id, archive_path, spend_usd=None, attempt=None):
         if self.down:
             raise ConnectionError("coordinator unreachable")
-        return self.store.upload(worker_id, unit_id, Path(archive_path).read_bytes(), spend_usd)
+        return self.store.upload(worker_id, unit_id, Path(archive_path).read_bytes(), spend_usd, attempt)
 
     def __getattr__(self, name):
         target = getattr(self.store, name)
@@ -250,8 +255,9 @@ def test_a_unit_that_went_stale_during_an_outage_is_taken_back_by_its_worker(tmp
     store.set_paused(False)  # the operator looked and resumed
     second = store.assign("w2", {"model_group": "fable"})["unit"]
     assert second["unit_id"] != unit["unit_id"]  # never the stale one
-    assert store.heartbeat("w2", unit["unit_id"], None, spend_usd=0.0)["stop"] is True  # not w2's to run
-    answer = store.heartbeat(wid, unit["unit_id"], None, spend_usd=2.0, reserve_usd=1.08)
+    assert store.heartbeat("w2", unit["unit_id"], None, spend_usd=0.0, attempt=tok(unit))["stop"] is True  # not w2's to run
+    assert store.heartbeat(wid, unit["unit_id"], None, spend_usd=2.0)["stop"] is True  # no attempt token
+    answer = store.heartbeat(wid, unit["unit_id"], None, spend_usd=2.0, reserve_usd=1.08, attempt=tok(unit))
     assert "stop" not in answer and store.load_state()["units"][unit["unit_id"]]["status"] == "running"
 
 
@@ -263,7 +269,7 @@ def test_a_stale_unit_holds_its_full_cap_so_a_reclaim_cannot_pass_the_total(tmp_
     for w in ("w1", "w2"):
         store.register({"worker_id": w, "capabilities": caps})
     first = store.assign("w1", caps)["unit"]
-    store.heartbeat("w1", first["unit_id"], None, spend_usd=1.0, reserve_usd=1.08)
+    store.heartbeat("w1", first["unit_id"], None, spend_usd=1.0, reserve_usd=1.08, attempt=tok(first))
     store.stale_after_seconds = 0.0
     time.sleep(0.01)
     assert store.assign("w2", caps)["hold"].startswith("halted")  # w1 cut off: its unit goes stale
@@ -271,7 +277,7 @@ def test_a_stale_unit_holds_its_full_cap_so_a_reclaim_cannot_pass_the_total(tmp_
     assert store.budget_report()["budget"]["committed_usd"] == 3.5
     store.set_paused(False)  # the operator resumes
     assert store.assign("w2", caps)["hold"].startswith("total cap")  # the second unit still does not fit
-    store.heartbeat("w1", first["unit_id"], None, spend_usd=1.0, reserve_usd=1.08)  # w1 is back
+    store.heartbeat("w1", first["unit_id"], None, spend_usd=1.0, reserve_usd=1.08, attempt=tok(first))  # w1 is back
     budget = store.budget_report()["budget"]
     assert budget["committed_usd"] <= budget["total_cap_usd"] == 6.0
 
@@ -328,8 +334,9 @@ def test_a_died_unit_keeps_its_spend_and_waits_for_a_requeue(tmp_path, scored, t
 def test_a_died_unit_is_charged_the_call_it_had_confirmed(tmp_path, scored, transport):
     store, _ = prepare(tmp_path, scored, {"fable": fable()}, total_cap=100)
     unit = store.assign("w1", {"model_group": "fable"})["unit"]
-    store.heartbeat("w1", unit["unit_id"], None, spend_usd=1.0, reserve_usd=1.08)  # about to make call 2
-    store.fail("w1", unit["unit_id"], "killed")
+    store.heartbeat("w1", unit["unit_id"], None, spend_usd=1.0, reserve_usd=1.08, attempt=tok(unit))  # about to make call 2
+    assert store.fail("w1", unit["unit_id"], "killed")["ok"] is False  # without the attempt token: ignored
+    store.fail("w1", unit["unit_id"], "killed", attempt=tok(unit))
     row = next(r for r in units(store) if r["unit_id"] == unit["unit_id"])
     assert row["charged_usd"] == pytest.approx(2.08)  # reported spend plus the call that may have been billed
 
@@ -340,7 +347,7 @@ def test_a_restarted_worker_does_not_get_its_in_flight_unit_back(tmp_path, score
     store.register({"worker_id": "w1", "capabilities": caps})
     unit = store.assign("w1", caps)["unit"]
     assert store.assign("w1", caps)["unit"] is None  # at its concurrency: the active unit is not returned twice
-    store.heartbeat("w1", unit["unit_id"], 5, spend_usd=2.0, reserve_usd=1.08)
+    store.heartbeat("w1", unit["unit_id"], 5, spend_usd=2.0, reserve_usd=1.08, attempt=tok(unit))
     store.register({"worker_id": "w1", "capabilities": caps})  # the worker process came up again
     state = store.load_state()["units"][unit["unit_id"]]
     assert state["status"] == "failed" and "restarted" in state["failure_reason"] and state["spend_usd"] == 2.0
@@ -461,13 +468,149 @@ def test_http_heartbeat_upload_and_budget(tmp_path, scored, monkeypatch):
         client = dist.CoordinatorClient(f"http://127.0.0.1:{server.server_address[1]}")
         wid = client.register({"capabilities": {"model_group": "fable"}})["worker_id"]
         unit = client.assign(wid, {"model_group": "fable"})["unit"]
-        assert unit["budget"] == {"cap_usd": 3.5} and unit["force_rerun"] is False
-        answer = client.heartbeat(wid, unit["unit_id"], 1, spend_usd=1.0, reserve_usd=1.08)
+        assert unit["budget"]["cap_usd"] == 3.5 and unit["force_rerun"] is False
+        answer = client.heartbeat(wid, unit["unit_id"], 1, spend_usd=1.0, reserve_usd=1.08, attempt=tok(unit))
         assert answer["paused"] is False and "stop" not in answer
         report = client.budget()
         assert report["units"][0]["spend_usd"] == 1.0 and report["budget"]["committed_usd"] == 3.5
         assert client.status()["budget"]["total_cap_usd"] == 100
-        assert client.heartbeat("someone-else", unit["unit_id"], 1, spend_usd=0.0)["stop"] is True
+        assert client.heartbeat("someone-else", unit["unit_id"], 1, spend_usd=0.0, attempt=tok(unit))["stop"] is True
+        assert client.heartbeat(wid, unit["unit_id"], 1, spend_usd=1.0, attempt="not-this-attempt")["stop"] is True
+        assert client.fail(wid, unit["unit_id"], "x", attempt="not-this-attempt")["ok"] is False
     finally:
         server.shutdown()
         server.server_close()
+
+
+# --------------------------------------------------------------------------- #
+# attempts, stale units, coordinator restart
+# --------------------------------------------------------------------------- #
+CAPS = {"model_group": "fable", "worker_concurrency": 2}
+
+
+def _go_stale(store) -> None:
+    store.stale_after_seconds = 0.0
+    time.sleep(0.01)
+    store.budget_report()
+    store.stale_after_seconds = 300.0
+
+
+def test_a_requeued_unit_cannot_run_twice_the_old_attempt_is_stopped(tmp_path, scored, transport):
+    """A stale unit was requeued while its first attempt was alive on the same worker
+    id: the worker was handed it again and the old attempt's next confirm passed."""
+    store, _ = prepare(tmp_path, scored, {"fable": fable(tasks=TASKS[:1])}, total_cap=100)
+    store.register({"worker_id": "w1", "capabilities": CAPS})
+    old = store.assign("w1", CAPS)["unit"]
+    store.heartbeat("w1", old["unit_id"], None, spend_usd=1.0, reserve_usd=1.08, attempt=tok(old))
+    _go_stale(store)
+    store.requeue(old["unit_id"])
+    store.set_paused(False)
+    new = store.assign("w1", CAPS)["unit"]
+    assert new["unit_id"] == old["unit_id"] and tok(new) != tok(old) and new["force_rerun"] is True
+    # The old attempt (same worker id, same unit id) is told to stop and can report nothing.
+    assert store.heartbeat("w1", old["unit_id"], None, spend_usd=2.0, reserve_usd=1.08, attempt=tok(old))["stop"] is True
+    assert store.fail("w1", old["unit_id"], "late", attempt=tok(old))["ok"] is False
+    with pytest.raises(ValueError, match="this attempt"):
+        store.upload("w1", old["unit_id"], b"", 2.0, tok(old))
+    assert "stop" not in store.heartbeat("w1", new["unit_id"], None, spend_usd=0.5, reserve_usd=1.08, attempt=tok(new))
+    row = units(store)[0]
+    assert row["status"] == "running" and row["spend_usd"] == 0.5 and row["prior_attempts"][0]["charged_usd"] == 3.5
+
+    # In the worker: a stopped attempt ends without flushing an episode or reporting a failure.
+    gate = dist.BudgetGate(store, "w1", old["unit_id"], attempt=tok(old), poll_seconds=0.01)
+    with pytest.raises(dist.BudgetStopped):
+        dist.run_assigned_unit(old, artifacts_root=tmp_path / "w", budget_gate=gate)
+    assert not (tmp_path / "w" / old["run_dir"] / "episode.json").exists() and transport.calls == []
+    assert dist._process_assigned_unit(store, "w1", old, artifacts_root=tmp_path / "w", agent_factory=None,
+                                       heartbeat_interval_seconds=0.05, budget_poll_seconds=0.01) is False
+    assert units(store)[0]["status"] == "running"
+
+
+def test_an_outage_halt_lifts_when_every_stale_unit_is_taken_back_and_close_ends_a_dead_one(tmp_path, scored, transport):
+    store, _ = prepare(tmp_path, scored, {"fable": fable()}, total_cap=100)
+    store.register({"worker_id": "w1", "capabilities": CAPS})
+    a, b = (store.assign("w1", CAPS)["unit"] for _ in range(2))
+    for u in (a, b):
+        store.heartbeat("w1", u["unit_id"], None, spend_usd=1.0, reserve_usd=1.08, attempt=tok(u))
+    _go_stale(store)  # the coordinator was away longer than stale_after
+    halted = store.budget_report()["budget"]["halted"]
+    assert "went stale" in halted and "close" in halted and "requeue" in halted  # says what to do next
+    assert "stop" not in store.heartbeat("w1", a["unit_id"], None, spend_usd=1.0, attempt=tok(a))
+    assert store.budget_report()["budget"]["halted"]  # b is still out
+    # b's worker is gone: the operator closes it. It keeps its spend, and is stopped if alive after all.
+    with pytest.raises(ValueError, match="not stale"):
+        store.close(a["unit_id"])
+    store.close(b["unit_id"])
+    row = next(r for r in units(store) if r["unit_id"] == b["unit_id"])
+    assert (row["status"], row["charged_usd"]) == ("failed", pytest.approx(2.08))
+    assert store.heartbeat("w1", b["unit_id"], None, spend_usd=1.0, attempt=tok(b))["stop"] is True
+    assert store.budget_report()["budget"]["halted"]  # a closed unit is a failure: the operator resumes
+
+    store2, _ = prepare(tmp_path, scored, {"fable": fable()}, total_cap=100, root="coord2")
+    store2.register({"worker_id": "w1", "capabilities": CAPS})
+    a, b = (store2.assign("w1", CAPS)["unit"] for _ in range(2))
+    _go_stale(store2)
+    for u in (a, b):
+        assert "stop" not in store2.heartbeat("w1", u["unit_id"], None, spend_usd=1.0, attempt=tok(u))
+    budget = store2.budget_report()["budget"]
+    assert budget["halted"] is None and budget["assign_hold"] is None  # all back: no operator step needed
+    # ... but not when something else failed meanwhile.
+    _go_stale(store2)
+    store2.heartbeat("w1", a["unit_id"], None, spend_usd=1.0, attempt=tok(a))
+    store2.fail("w1", a["unit_id"], "boom", attempt=tok(a))
+    store2.heartbeat("w1", b["unit_id"], None, spend_usd=1.0, attempt=tok(b))
+    assert "died" in store2.budget_report()["budget"]["halted"]
+
+
+def test_a_coordinator_restart_keeps_the_ledger_and_every_started_unit(tmp_path, scored, transport):
+    store, _ = prepare(tmp_path, scored, {"fable": fable()}, total_cap=6.0)  # one 3.5 unit fits
+    for w in ("w1", "w2"):
+        store.register({"worker_id": w, "capabilities": CAPS})
+    unit = store.assign("w1", CAPS)["unit"]
+    store.heartbeat("w1", unit["unit_id"], 4, spend_usd=1.0, reserve_usd=1.08, attempt=tok(unit))
+    before = store.budget_report()
+    state = store.load_state()
+    state["units"][unit["unit_id"]]["heartbeat_at"] -= 400  # the coordinator process was down 400 s
+    store.save_state(state)
+
+    restarted = dist.CoordinatorStore(tmp_path / "coord")  # a new process over the same files
+    after = restarted.budget_report()
+    assert after["budget"]["total_cap_usd"] == 6.0 and after["budget"]["committed_usd"] == before["budget"]["committed_usd"] == 3.5
+    row = next(r for r in after["units"] if r["unit_id"] == unit["unit_id"])
+    assert row["spend_usd"] == 1.0 and row["status"] == "stale"  # in flight: its reservation is restored at the cap
+    # No started unit goes to another worker, and nothing new starts until its worker is back.
+    assert restarted.assign("w2", CAPS)["unit"] is None
+    assert "stop" not in restarted.heartbeat("w1", unit["unit_id"], 5, spend_usd=2.0, reserve_usd=1.08, attempt=tok(unit))
+    budget = restarted.budget_report()["budget"]
+    assert budget["halted"] is None and budget["committed_usd"] == 3.5
+    assert restarted.assign("w2", CAPS)["hold"].startswith("total cap")  # the other unit still does not fit
+    work(restarted, tmp_path, "w1dir", "fable")  # (a fresh worker id) nothing pending fits; nothing is re-run
+    assert transport.calls == []
+
+
+def test_an_upload_the_coordinator_refuses_is_not_retried(tmp_path):
+    import urllib.error
+
+    calls, slept = [], []
+
+    class Refusing:
+        def upload(self, *a, **k):
+            calls.append(1)
+            raise urllib.error.HTTPError("u", 409, "not held by this worker", {}, None)
+
+    archive = tmp_path / "a.tgz"
+    archive.write_bytes(b"x")
+    with pytest.raises(urllib.error.HTTPError):
+        dist._upload_with_retry(Refusing(), "w", "u", archive, 1.0, sleep=slept.append, attempt="t")
+    assert (len(calls), slept) == (1, [])
+
+    class Away(Refusing):
+        def upload(self, *a, **k):
+            calls.append(1)
+            if len(calls) < 4:
+                raise ConnectionError("coordinator unreachable")
+            return {"ok": True}
+
+    calls.clear()
+    assert dist._upload_with_retry(Away(), "w", "u", archive, 1.0, sleep=slept.append, attempt="t") == {"ok": True}
+    assert len(slept) == 3

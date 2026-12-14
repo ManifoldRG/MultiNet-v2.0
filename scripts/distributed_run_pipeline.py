@@ -90,8 +90,10 @@ UNIT_SPEND_LOG = "spend.jsonl"
 _BUDGET_PROVIDERS = ("claude", "openai")
 
 
-class BudgetStopped(RuntimeError):
-    """The coordinator no longer holds this unit for this worker: stop spending."""
+class BudgetStopped(BaseException):
+    """The coordinator no longer holds this unit (or this attempt of it) for this
+    worker: stop spending. Not an ``Exception``: the episode runner must not catch
+    it and flush an episode into a run directory another attempt may now own."""
 
 
 def pause_path(artifacts_root: str | Path) -> Path:
@@ -844,7 +846,11 @@ class CoordinatorStore:
                     if committed + float(unit_state.get("cap_usd") or 0.0) > float(budget["total_cap_usd"]) + 1e-9:
                         over_budget += 1
                         continue  # its cap does not fit under the total; a cheaper unit may
-                    unit_state.update({"spend_usd": None, "inflight_reserve_usd": 0.0})
+                    # Names this attempt: every confirm, heartbeat, upload and fail of the
+                    # unit must carry it, so an earlier attempt that is still alive
+                    # somewhere is told to stop instead of passing for this one.
+                    unit_state.update({"spend_usd": None, "inflight_reserve_usd": 0.0,
+                                       "attempt_token": uuid.uuid4().hex[:16]})
                     for key in ("outcome", "end_reason", "failure_reason"):
                         unit_state.pop(key, None)
                 unit_state.update(
@@ -862,7 +868,7 @@ class CoordinatorStore:
                 self.save_state(state)
                 payload = self._unit_payload(plan, unit)
                 if budget is not None:
-                    payload["budget"] = {"cap_usd": unit_state.get("cap_usd")}
+                    payload["budget"] = {"cap_usd": unit_state.get("cap_usd"), "attempt": unit_state["attempt_token"]}
                     # A requeued unit runs again from its first step, whatever the worker kept.
                     payload["force_rerun"] = bool(unit_state.get("prior_attempts"))
                 return {"unit": payload, "job_id": plan["job_id"]}
@@ -882,10 +888,12 @@ class CoordinatorStore:
         progress: Optional[int] = None,
         spend_usd: Optional[float] = None,
         reserve_usd: Optional[float] = None,
+        attempt: Optional[str] = None,
     ) -> dict[str, Any]:
         """Liveness, progress and (budgeted jobs) the unit's spend so far plus the
         reserve of the call it is about to make. The answer tells a budgeted worker
-        whether it may spend: ``paused`` (wait) or ``stop`` (the unit is not its)."""
+        whether it may spend: ``paused`` (wait) or ``stop`` (the unit, or this
+        attempt of it, is not its)."""
         with self._guard():
             state = self.load_state()
             budget = state.get("budget")
@@ -896,9 +904,12 @@ class CoordinatorStore:
             if unit_id and unit_id in state["units"]:
                 unit_state = state["units"][unit_id]
                 owned = unit_state.get("worker_id") == worker_id and unit_state.get("status") in ACTIVE_STATUSES
+                this_attempt = budget is None or attempt == unit_state.get("attempt_token")
+                owned = owned and this_attempt
                 if (
                     budget is not None
                     and not owned
+                    and this_attempt
                     and unit_state.get("status") == "stale"
                     and unit_state.get("previous_worker_id") == worker_id
                 ):
@@ -906,6 +917,13 @@ class CoordinatorStore:
                     # network cut): it held its calls meanwhile and takes the unit back.
                     unit_state.update({"worker_id": worker_id, "reclaimed_at": _iso()})
                     owned = True
+                    waiting = [u for u in budget.get("stale_halt_units") or [] if u != unit_id]
+                    budget["stale_halt_units"] = waiting
+                    if budget.get("halted_by") == "stale" and not waiting:
+                        budget["halted"], budget["halted_by"] = None, None
+                        budget.setdefault("events", []).append(
+                            {"at": _iso(), "event": "halt_lifted", "reason": "every stale unit was taken back by its worker"}
+                        )
                 if owned:
                     unit_state["status"] = "running"
                     unit_state["heartbeat_at"] = _now()
@@ -923,20 +941,22 @@ class CoordinatorStore:
                             self._log_spend(state, unit_id, "heartbeat")
                 elif budget is not None:
                     response["stop"] = True
-                    response["reason"] = f"unit {unit_id} is {unit_state.get('status')} and not held by {worker_id}"
+                    response["reason"] = (
+                        f"unit {unit_id} is {unit_state.get('status')} and this attempt of it is not held by {worker_id}"
+                    )
             if budget is not None:
                 response["paused"] = pause_path(self.artifacts_root).exists()
             self.save_state(state)
             return response
 
-    def fail(self, worker_id: str, unit_id: str, reason: str) -> dict[str, Any]:
+    def fail(self, worker_id: str, unit_id: str, reason: str, attempt: Optional[str] = None) -> dict[str, Any]:
         with self._guard():
             state = self.load_state()
             unit_state = state["units"].get(unit_id)
             if unit_state is None:
                 raise KeyError(f"Unknown unit_id: {unit_id}")
             if state.get("budget") is not None:
-                if not self._holds(unit_state, worker_id):
+                if not self._holds(unit_state, worker_id, attempt):
                     # e.g. requeued by the operator while this worker was cut off.
                     return {"ok": False, "ignored": f"unit {unit_id} is not held by {worker_id}"}
                 self._mark_died(state, unit_id, worker_id, reason)
@@ -958,7 +978,8 @@ class CoordinatorStore:
             return {"ok": True}
 
     def upload(
-        self, worker_id: str, unit_id: str, archive_bytes: bytes, spend_usd: Optional[float] = None
+        self, worker_id: str, unit_id: str, archive_bytes: bytes, spend_usd: Optional[float] = None,
+        attempt: Optional[str] = None,
     ) -> dict[str, Any]:
         with self._guard():
             plan = self.load_plan()
@@ -968,9 +989,10 @@ class CoordinatorStore:
             unit_state = state["units"].get(unit_id)
             if unit_state is None:
                 raise KeyError(f"Unknown unit_id: {unit_id}")
-            if budget is not None and not self._holds(unit_state, worker_id):
+            if budget is not None and not self._holds(unit_state, worker_id, attempt):
                 raise ValueError(
-                    f"Unit {unit_id} is {unit_state.get('status')} and not held by {worker_id}; upload refused."
+                    f"Unit {unit_id} is {unit_state.get('status')} and this attempt of it is not held by "
+                    f"{worker_id}; upload refused."
                 )
             if unit_state.get("worker_id") not in (None, worker_id):
                 raise ValueError(f"Unit {unit_id} is assigned to {unit_state.get('worker_id')}, not {worker_id}.")
@@ -1084,7 +1106,9 @@ class CoordinatorStore:
     # Budgeted jobs
     # ------------------------------------------------------------------ #
     @staticmethod
-    def _holds(unit_state: dict[str, Any], worker_id: str) -> bool:
+    def _holds(unit_state: dict[str, Any], worker_id: str, attempt: Optional[str]) -> bool:
+        if attempt != unit_state.get("attempt_token"):
+            return False
         if unit_state.get("status") in ACTIVE_STATUSES:
             return unit_state.get("worker_id") == worker_id
         return unit_state.get("status") == "stale" and unit_state.get("previous_worker_id") == worker_id
@@ -1101,10 +1125,17 @@ class CoordinatorStore:
         return None
 
     @staticmethod
-    def _halt(state: dict[str, Any], reason: str) -> None:
+    def _halt(state: dict[str, Any], reason: str, stale_unit: Optional[str] = None) -> None:
+        """Stop assignment until the operator resumes. A halt caused only by units
+        going stale is lifted when every one of them is taken back by its worker
+        (a coordinator outage, not a failure); any other cause needs ``resume``."""
         budget = state["budget"]
-        if not budget.get("halted"):
+        if stale_unit is not None:
+            budget.setdefault("stale_halt_units", []).append(stale_unit)
+        only_stale = budget.get("halted_by") == "stale"
+        if not budget.get("halted") or (only_stale and stale_unit is None):
             budget["halted"] = reason
+            budget["halted_by"] = "stale" if stale_unit is not None else "failure"
             budget.setdefault("events", []).append({"at": _iso(), "event": "halted", "reason": reason})
 
     def _mark_died(self, state: dict[str, Any], unit_id: str, worker_id: str, reason: str) -> None:
@@ -1211,7 +1242,7 @@ class CoordinatorStore:
                 path.touch()
             else:
                 path.unlink(missing_ok=True)
-                budget["halted"] = None
+                budget.update({"halted": None, "halted_by": None, "stale_halt_units": []})
             budget.setdefault("events", []).append({"at": _iso(), "event": "paused" if paused else "resumed"})
             self.save_state(state)
             return self._budget_summary(state)
@@ -1293,6 +1324,25 @@ class CoordinatorStore:
             self.save_state(state)
             return {"unit_id": unit_id, "prior_attempts": prior, "budget": self._budget_summary(state)}
 
+    def close(self, unit_id: str) -> dict[str, Any]:
+        """The operator's statement that a stale unit's worker is gone: the unit
+        becomes failed, charged what it reported plus the call it had confirmed.
+        If that attempt is alive after all, its next confirm is answered ``stop``."""
+        with self._guard():
+            state = self.load_state()
+            if state.get("budget") is None:
+                raise ValueError("This job has no budget (prepare it with --total-cap-usd).")
+            unit_state = state["units"].get(unit_id)
+            if unit_state is None or unit_state.get("status") != "stale":
+                raise ValueError(f"Unit {unit_id} is not stale; only a stale unit can be closed.")
+            unit_state.update({"status": "failed", "worker_id": unit_state.get("previous_worker_id"),
+                               "failed_at": _iso(), "failure_reason": "closed by the operator while stale",
+                               "attempt_token": None, "updated_at": _iso()})
+            state["budget"].setdefault("events", []).append({"at": _iso(), "event": "closed", "unit_id": unit_id})
+            self._log_spend(state, unit_id, "closed")
+            self.save_state(state)
+            return {"unit_id": unit_id, "budget": self._budget_summary(state)}
+
     def _mark_stale(self, plan: dict[str, Any], state: dict[str, Any]) -> None:
         now = _now()
         for unit in plan["units"]:
@@ -1312,7 +1362,13 @@ class CoordinatorStore:
                 }
             )
             if state.get("budget") is not None:
-                self._halt(state, f"unit {unit['unit_id']} went stale (no heartbeat from its worker)")
+                self._halt(
+                    state,
+                    f"unit {unit['unit_id']} went stale (no heartbeat from its worker for {self.stale_after_seconds:.0f}s). "
+                    "If its worker is alive it takes the unit back and this halt lifts by itself; if the worker is "
+                    "gone, `close` (keep what it spent) or `requeue` the unit, then `resume`.",
+                    stale_unit=unit["unit_id"],
+                )
                 self._log_spend(state, unit["unit_id"], "stale")
 
     def _active_unit_for_worker(
@@ -1502,21 +1558,30 @@ class CoordinatorClient:
         progress: Optional[int] = None,
         spend_usd: Optional[float] = None,
         reserve_usd: Optional[float] = None,
+        attempt: Optional[str] = None,
     ) -> dict[str, Any]:
         payload = {"worker_id": worker_id, "unit_id": unit_id, "progress": progress}
+        if attempt is not None:
+            payload["attempt"] = attempt
         if spend_usd is not None:
             payload["spend_usd"] = spend_usd
         if reserve_usd is not None:
             payload["reserve_usd"] = reserve_usd
         return self._json("POST", "/heartbeat", payload)
 
-    def fail(self, worker_id: str, unit_id: str, reason: str) -> dict[str, Any]:
-        return self._json("POST", "/fail", {"worker_id": worker_id, "unit_id": unit_id, "reason": reason})
+    def fail(self, worker_id: str, unit_id: str, reason: str, attempt: Optional[str] = None) -> dict[str, Any]:
+        payload = {"worker_id": worker_id, "unit_id": unit_id, "reason": reason}
+        if attempt is not None:
+            payload["attempt"] = attempt
+        return self._json("POST", "/fail", payload)
 
     def upload(
-        self, worker_id: str, unit_id: str, archive_path: Path, spend_usd: Optional[float] = None
+        self, worker_id: str, unit_id: str, archive_path: Path, spend_usd: Optional[float] = None,
+        attempt: Optional[str] = None,
     ) -> dict[str, Any]:
         params = {"worker_id": worker_id, "unit_id": unit_id}
+        if attempt is not None:
+            params["attempt"] = attempt
         if spend_usd is not None:
             params["spend_usd"] = repr(float(spend_usd))
         query = urllib.parse.urlencode(params)
@@ -1597,7 +1662,8 @@ def make_coordinator_server(
                     spend = (params.get("spend_usd") or [None])[0]
                     self._send_json(
                         200,
-                        store.upload(worker_id, unit_id, body, None if spend is None else float(spend)),
+                        store.upload(worker_id, unit_id, body, None if spend is None else float(spend),
+                                     (params.get("attempt") or [None])[0]),
                     )
                     return
 
@@ -1625,12 +1691,14 @@ def make_coordinator_server(
                             payload.get("progress"),
                             payload.get("spend_usd"),
                             payload.get("reserve_usd"),
+                            payload.get("attempt"),
                         ),
                     )
                 elif parsed.path == "/fail":
                     self._send_json(
                         200,
-                        store.fail(str(payload["worker_id"]), str(payload["unit_id"]), str(payload.get("reason", ""))),
+                        store.fail(str(payload["worker_id"]), str(payload["unit_id"]), str(payload.get("reason", "")),
+                                   payload.get("attempt")),
                     )
                 else:
                     self._send_json(404, {"error": "not found"})
@@ -1779,8 +1847,10 @@ class BudgetGate:
         spend_log: Optional[Path] = None,
         poll_seconds: float = 30.0,
         sleep: Callable[[float], None] = time.sleep,
+        attempt: Optional[str] = None,
     ) -> None:
         self.client, self.worker_id, self.unit_id = client, worker_id, unit_id
+        self.attempt = attempt
         self.spend_log = spend_log
         self.poll_seconds = float(poll_seconds)
         self._sleep = sleep
@@ -1800,7 +1870,8 @@ class BudgetGate:
         while True:
             try:
                 answer = self.client.heartbeat(
-                    self.worker_id, self.unit_id, None, spend_usd=self.spend_usd, reserve_usd=float(reserve_usd)
+                    self.worker_id, self.unit_id, None, spend_usd=self.spend_usd, reserve_usd=float(reserve_usd),
+                    attempt=self.attempt,
                 )
             except Exception as exc:  # noqa: BLE001 - any transport failure means "not confirmed"
                 answer, reason = None, f"coordinator unreachable ({exc})"
@@ -1992,7 +2063,7 @@ def _safe_heartbeat(
             client.heartbeat(worker_id, unit_id, progress)
         else:
             spend, inflight = gate.snapshot()
-            client.heartbeat(worker_id, unit_id, progress, spend_usd=spend, reserve_usd=inflight)
+            client.heartbeat(worker_id, unit_id, progress, spend_usd=spend, reserve_usd=inflight, attempt=gate.attempt)
         return True
     except Exception as exc:
         logger.warning("Heartbeat failed for unit %s (will retry next interval): %s", unit_id, exc)
@@ -2039,6 +2110,7 @@ def _process_assigned_unit(
             client, worker_id, unit_id,
             spend_log=Path(artifacts_root) / DISTRIBUTED_DIR / WORKER_SPEND_DIR / f"{unit_id}.{UNIT_SPEND_LOG}",
             poll_seconds=budget_poll_seconds if budget_poll_seconds is not None else heartbeat_interval_seconds,
+            attempt=unit["budget"].get("attempt"),
         )
         if gate.spend_log.exists():  # a requeued unit starts a fresh per-call log
             gate.spend_log.unlink()
@@ -2069,12 +2141,20 @@ def _process_assigned_unit(
         if gate.spend_log.exists():  # the per-call log travels with the episode
             shutil.copyfile(gate.spend_log, Path(artifacts_root) / unit["run_dir"] / UNIT_SPEND_LOG)
         archive_path = package_run_archive(unit, artifacts_root=artifacts_root)
-        _upload_with_retry(client, worker_id, unit_id, archive_path, gate.snapshot()[0])
+        _upload_with_retry(client, worker_id, unit_id, archive_path, gate.snapshot()[0], attempt=gate.attempt)
         return True
+    except BudgetStopped as exc:
+        # The coordinator no longer holds this attempt for this worker (requeued,
+        # closed, or the worker was replaced): write nothing, report nothing.
+        logger.warning("worker %s: unit %s stopped by the coordinator: %s", worker_id, unit_id, exc)
+        return False
     except Exception as exc:
+        reason = "".join(traceback.format_exception_only(type(exc), exc)).strip()
         if gate is not None:  # the coordinator records a died unit with its latest spend
             _safe_heartbeat(client, worker_id, unit_id, progress.count, gate)
-        client.fail(worker_id, unit_id, "".join(traceback.format_exception_only(type(exc), exc)).strip())
+            client.fail(worker_id, unit_id, reason, attempt=gate.attempt)
+        else:
+            client.fail(worker_id, unit_id, reason)
         logger.warning("worker %s: unit %s failed, continuing: %s", worker_id, unit_id, exc)
         return False
     finally:
@@ -2281,13 +2361,20 @@ _UPLOAD_RETRY_DELAYS = (10.0, 30.0, 60.0, 120.0, 300.0)
 
 def _upload_with_retry(
     client: Any, worker_id: str, unit_id: str, archive_path: Path, spend_usd: float,
-    sleep: Callable[[float], None] = time.sleep,
+    sleep: Callable[[float], None] = time.sleep, attempt: Optional[str] = None,
 ) -> dict[str, Any]:
+    if isinstance(client, CoordinatorStore):  # in process: there is no transport to wait for
+        return client.upload(worker_id, unit_id, Path(archive_path).read_bytes(), spend_usd, attempt)
     for delay in (*_UPLOAD_RETRY_DELAYS, None):
         try:
-            if isinstance(client, CoordinatorStore):
-                return client.upload(worker_id, unit_id, Path(archive_path).read_bytes(), spend_usd)
-            return client.upload(worker_id, unit_id, archive_path, spend_usd=spend_usd)
+            return client.upload(worker_id, unit_id, archive_path, spend_usd=spend_usd, attempt=attempt)
+        except urllib.error.HTTPError as exc:
+            if exc.code < 500:  # the coordinator answered and refused: final, never retried
+                raise
+            if delay is None:
+                raise
+            logger.warning("unit %s: upload failed (HTTP %s); retrying in %.0fs", unit_id, exc.code, delay)
+            sleep(delay)
         except (OSError, urllib.error.URLError) as exc:  # transport only; a refusal is final
             if delay is None:
                 raise
@@ -2721,6 +2808,10 @@ def dispatch_distributed_role(args: Any) -> None:
             if not args.unit_id:
                 raise SystemExit("--unit-id is required for --budget-action requeue.")
             result = store.requeue(args.unit_id)
+        elif action == "close":
+            if not args.unit_id:
+                raise SystemExit("--unit-id is required for --budget-action close.")
+            result = store.close(args.unit_id)
         elif action == "recover":
             if not args.unit_id:
                 raise SystemExit("--unit-id is required for --budget-action recover.")
