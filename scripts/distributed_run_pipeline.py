@@ -114,11 +114,13 @@ def _attempt_charge_usd(unit_state: dict[str, Any]) -> float:
     spend = unit_state.get("spend_usd")
     if status == "pending":
         return 0.0
-    if status in ACTIVE_STATUSES:
+    if status in ACTIVE_STATUSES or status == "stale":
+        # A stale unit's worker may only be cut off and still spending: it can take
+        # the unit back, so it holds its full cap until it is requeued or closed.
         return cap
     if status in _TERMINAL_OK_STATUSES:
         return cap if spend is None else float(spend)
-    # failed / stale: the last report plus the call that was confirmed but never reported.
+    # failed: the last report plus the call that was confirmed but never reported.
     return min(cap, float(spend or 0.0) + float(unit_state.get("inflight_reserve_usd") or 0.0))
 
 

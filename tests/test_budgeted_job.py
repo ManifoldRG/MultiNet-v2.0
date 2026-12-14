@@ -255,6 +255,27 @@ def test_a_unit_that_went_stale_during_an_outage_is_taken_back_by_its_worker(tmp
     assert "stop" not in answer and store.load_state()["units"][unit["unit_id"]]["status"] == "running"
 
 
+def test_a_stale_unit_holds_its_full_cap_so_a_reclaim_cannot_pass_the_total(tmp_path, scored, transport):
+    """Stale was charged at its last report; after a resume another unit fitted under
+    the total, then the first worker took its unit back: 7.0 committed under a 6.0 total."""
+    store, _ = prepare(tmp_path, scored, {"fable": fable()}, total_cap=6.0)  # caps 3.5 each: one fits
+    caps = {"model_group": "fable", "worker_concurrency": 2}
+    for w in ("w1", "w2"):
+        store.register({"worker_id": w, "capabilities": caps})
+    first = store.assign("w1", caps)["unit"]
+    store.heartbeat("w1", first["unit_id"], None, spend_usd=1.0, reserve_usd=1.08)
+    store.stale_after_seconds = 0.0
+    time.sleep(0.01)
+    assert store.assign("w2", caps)["hold"].startswith("halted")  # w1 cut off: its unit goes stale
+    store.stale_after_seconds = 300.0
+    assert store.budget_report()["budget"]["committed_usd"] == 3.5
+    store.set_paused(False)  # the operator resumes
+    assert store.assign("w2", caps)["hold"].startswith("total cap")  # the second unit still does not fit
+    store.heartbeat("w1", first["unit_id"], None, spend_usd=1.0, reserve_usd=1.08)  # w1 is back
+    budget = store.budget_report()["budget"]
+    assert budget["committed_usd"] <= budget["total_cap_usd"] == 6.0
+
+
 # --------------------------------------------------------------------------- #
 # (c) PAUSE and the live spend log
 # --------------------------------------------------------------------------- #
