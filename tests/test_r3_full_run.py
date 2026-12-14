@@ -434,6 +434,8 @@ def test_dry_run_of_the_whole_run_prints_108_episodes_and_every_command(tmp_path
     assert len(prepares) == 3 and all("TOTAL_CAP_USD" in l and "ASSIGN_WINDOW_SECONDS=\\'100800\\'" in l for l in prepares)
     assert "run_config.launch.json" in out and ".deployed_sha" in out  # config shipped, code sync verified
     assert "API_CONC=\\'4\\'" in out and "API_CONC=\\'6\\'" in out
+    assert "last episode start: start + 28h" in out and "has 12h 0m to finish" in out
+    assert out.count("ASSIGN_DEADLINE_EPOCH=\\'1") == 3  # an absolute instant reaches each coordinator
     # A dry run executes nothing, reserves nothing, and never shows a key.
     assert not (tmp_path / "REAL_GCLOUD_CALLED").exists() and not (tmp_path / "ledger.json").exists()
     assert SECRET not in out and SECRET not in r.stderr

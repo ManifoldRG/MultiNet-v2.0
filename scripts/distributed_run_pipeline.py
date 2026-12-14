@@ -354,15 +354,17 @@ def _reset_state_for_rerun(
 def _keep_state_for_budget(existing_state: dict[str, Any], fresh_state: dict[str, Any]) -> dict[str, Any]:
     """Same budgeted job prepared again: every known unit keeps its state (a died
     or in-flight unit is paid work and is never handed out again by a prepare);
-    only units new to the plan are added, pending. The total cap and the assign
-    window come from this prepare."""
+    only units new to the plan are added, pending. The total cap comes from this
+    prepare; the assign deadline stays the first one (the VMs' run-duration floor
+    did not move, so a later prepare must not push the last start out)."""
     merged = dict(existing_state)
     merged["units"] = {
         uid: existing_state["units"].get(uid, fresh_unit) for uid, fresh_unit in fresh_state["units"].items()
     }
     budget = dict(existing_state["budget"])
-    for key in ("total_cap_usd", "assign_deadline"):
-        budget[key] = fresh_state["budget"][key]
+    budget["total_cap_usd"] = fresh_state["budget"]["total_cap_usd"]
+    if budget.get("assign_deadline") is None:
+        budget["assign_deadline"] = fresh_state["budget"]["assign_deadline"]
     budget["events"] = list(budget.get("events") or []) + [
         {"at": _iso(), "event": "re-prepared", "total_cap_usd": budget["total_cap_usd"]}
     ]
@@ -403,6 +405,7 @@ def prepare_job(
     scorer_config: Optional[ScorerConfig] = None,
     total_cap_usd: Optional[float] = None,
     assign_window_seconds: Optional[float] = None,
+    assign_deadline_epoch: Optional[float] = None,
     require_prescored: bool = False,
     check_agents: bool = False,
 ) -> dict[str, Any]:
@@ -635,7 +638,13 @@ def prepare_job(
             state["units"][unit["unit_id"]]["cap_usd"] = unit["spend_cap_usd"]
         state["budget"] = {
             "total_cap_usd": float(total_cap_usd),
-            "assign_deadline": None if assign_window_seconds is None else _now() + float(assign_window_seconds),
+            # An absolute deadline (the launcher counts it from the instant it starts
+            # creating VMs, the same instant their run-duration floor counts from)
+            # wins over a window counted from this prepare.
+            "assign_deadline": (
+                float(assign_deadline_epoch) if assign_deadline_epoch is not None
+                else None if assign_window_seconds is None else _now() + float(assign_window_seconds)
+            ),
             "halted": None,
             "events": [{"at": _iso(), "event": "prepared", "total_cap_usd": float(total_cap_usd)}],
         }
@@ -2813,6 +2822,7 @@ def dispatch_distributed_role(args: Any) -> None:
             job_id=args.job_id,
             total_cap_usd=getattr(args, "total_cap_usd", None),
             assign_window_seconds=getattr(args, "assign_window_seconds", None),
+            assign_deadline_epoch=getattr(args, "assign_deadline_epoch", None),
             require_prescored=bool(getattr(args, "require_prescored", False)),
             check_agents=True,
         )

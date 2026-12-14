@@ -635,3 +635,20 @@ def test_seal_is_refused_while_a_unit_may_still_spend_and_is_for_good(tmp_path, 
     with pytest.raises(ValueError, match="sealed"):
         store.set_paused(False)
     assert [r["status"] for r in units(store)].count("pending") == 1 and transport.calls == []
+
+
+def test_the_assign_deadline_is_absolute_and_a_second_prepare_does_not_move_it(tmp_path, scored, transport):
+    """The window was counted from each prepare while the VMs' floor counted from their
+    creation: a late or repeated prepare pushed the last start toward the VM stop."""
+    deadline = time.time() + 1000
+    models = {"fable": fable(tasks=TASKS[:1])}
+    store, _ = prepare(tmp_path, scored, models, total_cap=100, assign_window_seconds=5000,
+                       assign_deadline_epoch=deadline)
+    assert store.budget_report()["budget"]["assign_deadline"] == deadline  # the absolute instant wins
+    prepare(tmp_path, scored, models, total_cap=100, assign_window_seconds=5000, assign_deadline_epoch=deadline + 9000)
+    assert store.budget_report()["budget"]["assign_deadline"] == deadline
+    prepare(tmp_path, scored, models, total_cap=100, assign_window_seconds=5000)
+    assert store.budget_report()["budget"]["assign_deadline"] == deadline
+
+    late, _ = prepare(tmp_path, scored, models, total_cap=100, root="late", assign_deadline_epoch=time.time() - 1)
+    assert late.assign("w", {"model_group": "fable"})["hold"] == "assign window closed"

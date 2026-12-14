@@ -123,6 +123,12 @@ cmd_launch() {
     ${strict[@]+"${strict[@]}"} ${plan_args[@]+"${plan_args[@]}"} \
     || die "stage is not launchable (see above); nothing was created"
 
+  local start_now; start_now="$(date +%s)"
+  echo "   clocks (both count from the start of the launch, here taken as now, $(date -u -d "@$start_now" +%FT%TZ)):"
+  echo "     last episode start: start + $R3_ASSIGN_WINDOW = $(date -u -d "@$((start_now + window))" +%FT%TZ)"
+  echo "     VMs are STOPPED:    start + $MAX_RUN_DURATION = $(date -u -d "@$((start_now + floor))" +%FT%TZ) at the earliest"
+  echo "     an episode started at the last moment has $(( (floor - window) / 3600 ))h $(( (floor - window) % 3600 / 60 ))m to finish;"
+  echo "     a longer one is cut by the VM stop (its replies survive in the checkpoint; see the runbook)"
   local v views=("$view")
   [[ "$view" == "all" ]] && views=(nl 2d 3d)
   for v in "${views[@]}"; do
@@ -149,7 +155,10 @@ cmd_launch() {
     (
       set -euo pipefail
       export RUN_ID="$run_id" RUN_CONFIG="$out/$run_id/run_config.json" SHIP_RUN_CONFIG=1 REQUIRE_PRESCORED=1
-      export REQUIRE_BUDGET=1 ASSIGN_WINDOW_SECONDS="$window"
+      # One instant for both clocks: the VMs are created after this line, so their
+      # run-duration floor ends no earlier than start + MAX_RUN_DURATION, and the
+      # coordinator stops assigning at start + R3_ASSIGN_WINDOW whenever it prepares.
+      export REQUIRE_BUDGET=1 ASSIGN_WINDOW_SECONDS="$window" ASSIGN_DEADLINE_EPOCH="$(( $(date +%s) + window ))"
       MANIFEST="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["manifest"])' "$stage_json")" || exit 1
       TOTAL_CAP_USD="$("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["stage_cap_usd"])' "$stage_json")" || exit 1
       [[ "$TOTAL_CAP_USD" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "no stage cap in $stage_json: refusing to launch" >&2; exit 1; }

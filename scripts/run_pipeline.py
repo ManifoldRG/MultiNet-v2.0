@@ -1394,6 +1394,11 @@ def main(argv: Optional[list[str]] = None) -> None:
              "so none is still in flight when the VMs' run-duration floor stops them.",
     )
     parser.add_argument(
+        "--assign-deadline-epoch", type=float, default=None,
+        help="coordinator-prepare (budgeted): no unit is handed out after this Unix time. Wins over "
+             "--assign-window-seconds; preparing the same job again never moves it.",
+    )
+    parser.add_argument(
         "--require-prescored", action="store_true",
         help="coordinator-prepare: fail instead of static-scoring a task with no current bundle.",
     )

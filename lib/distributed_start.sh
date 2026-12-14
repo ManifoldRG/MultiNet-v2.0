@@ -64,7 +64,7 @@ start_coordinator() {  # uses globals COORD ZONE RUN_ID RUN_CONFIG MANIFEST DIFF
   # run_pipeline's default.
   local stale_after="${STALE_AFTER_SECONDS:-}"
   gcloud compute ssh "$COORD" --zone "$ZONE" \
-    --command "RUN_ID='$RUN_ID' RUN_CONFIG='$remote_run_config' MANIFEST='$MANIFEST' SEEDS='$seeds' DIFFICULTY_MAX='$diff' CONDITIONS='$conditions' PROMPT_VARIANT='$prompt_variant' STALE_AFTER='$stale_after' TOTAL_CAP_USD='${TOTAL_CAP_USD:-}' ASSIGN_WINDOW_SECONDS='${ASSIGN_WINDOW_SECONDS:-}' REQUIRE_PRESCORED='${REQUIRE_PRESCORED:-}' REQUIRE_BUDGET='${REQUIRE_BUDGET:-}' bash -s" <<'REMOTE'
+    --command "RUN_ID='$RUN_ID' RUN_CONFIG='$remote_run_config' MANIFEST='$MANIFEST' SEEDS='$seeds' DIFFICULTY_MAX='$diff' CONDITIONS='$conditions' PROMPT_VARIANT='$prompt_variant' STALE_AFTER='$stale_after' TOTAL_CAP_USD='${TOTAL_CAP_USD:-}' ASSIGN_WINDOW_SECONDS='${ASSIGN_WINDOW_SECONDS:-}' ASSIGN_DEADLINE_EPOCH='${ASSIGN_DEADLINE_EPOCH:-}' REQUIRE_PRESCORED='${REQUIRE_PRESCORED:-}' REQUIRE_BUDGET='${REQUIRE_BUDGET:-}' bash -s" <<'REMOTE'
 set -euo pipefail
 cd ~/MultiNet-v2.0
 source .venv-multinet/bin/activate
@@ -100,6 +100,7 @@ if [[ "${REQUIRE_BUDGET:-}" == "1" && -z "${TOTAL_CAP_USD:-}" ]]; then
 fi
 [[ -n "${TOTAL_CAP_USD:-}" ]] && prepare_args+=(--total-cap-usd "$TOTAL_CAP_USD")
 [[ -n "${ASSIGN_WINDOW_SECONDS:-}" ]] && prepare_args+=(--assign-window-seconds "$ASSIGN_WINDOW_SECONDS")
+[[ -n "${ASSIGN_DEADLINE_EPOCH:-}" ]] && prepare_args+=(--assign-deadline-epoch "$ASSIGN_DEADLINE_EPOCH")
 [[ "${REQUIRE_PRESCORED:-}" == "1" ]] && prepare_args+=(--require-prescored)
 python -m scripts.run_pipeline \
   --distributed-role coordinator-prepare \
