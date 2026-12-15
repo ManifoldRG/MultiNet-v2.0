@@ -211,14 +211,15 @@ def infer_step_outcome(
         return "NOTHING", tmpl
 
     if action == "TOGGLE":
-        if (
+        switch_here = switch_at_cell(task_spec, prev_pos[0], prev_pos[1])
+        # Only a switch under the agent toggles; elsewhere the change is a shut timer's.
+        if switch_here and (
             prev.active_switches != curr.active_switches
             or prev.open_gates != curr.open_gates
         ):
             return "TOGGLED", feedback_templates.TOGGLED_STATE_CHANGED
         fwd = forward_cell(prev)
         switch_ahead = switch_at_cell(task_spec, fwd[0], fwd[1])
-        switch_here = switch_at_cell(task_spec, prev_pos[0], prev_pos[1])
         gate_ahead = gate_at_cell(task_spec, prev, fwd[0], fwd[1])
         door_ahead = door_at_cell(task_spec, prev, fwd[0], fwd[1])
         if switch_ahead and not switch_here:
