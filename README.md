@@ -45,14 +45,14 @@
 ### _Interested in evaluating your model's cross-domain generalization, or collaborating on research? [Let's work together](https://tally.so/r/7RGXaZ?utm_source=multinet-codebase&utm_medium=github&utm_campaign=multinet-v2-multi-domain-projections)_
 
 <p align="center">
-  <img src="assets/multi_domain_reels.gif" alt="Claude Opus 5.5, GPT-6 Astra and Kimi K3 playing the same maze in the natural language, ASCII, JSON, 2D top-down and 3D first-person domains" width="100%">
+  <img src="assets/multi_domain_reels.gif" alt="GPT-6 Astra, Claude Opus 5.5 and Kimi K3 (columns) playing the same maze in the coordinates, ASCII, JSON, 2D image and 3D view domains (rows)" width="100%">
 </p>
 
 ## 📢 News
 
 - 🌐 2026-12: MultiNet v2.0 First Multi-domain Projections - We project 15 mazes into five domains (natural language, ASCII, JSON, 2D top-down and 3D first-person) and evaluate Claude Opus 5.5, GPT-6 Astra and Kimi K3 on every maze in every domain. The models solve 98% of episodes in text, but only 59% in images. Read our paper [here](https://multinet.ai/static/pdfs/MultiNet_v2.0_First_Multi-domain_Projections.pdf).
 - 🔬 2026-10: MultiNet v2.0 Early Preview Addendum - We evaluate GPT-6 Astra and Claude Opus 5.5 on the same 50 2D mazes. Astra solves 11 and Opus 5.5 solves 7, including 14x14 mazes of 77 to 89 actions, and neither solves any of the 35 mazes with a switch. Read our technical report [here](https://www.fig.inc/blog/multinet-v2-preview-astra-opus/).
-- 🏆 2026-09: Paper accepted at NeurIPS 2026! Our early preview to MultiNet v2.0 has been accepted at the VLM4RWD Workshop at NeurIPS 2026! Read our paper [here](https://arxiv.org/abs/2611.33162).
+- 🏆 2026-09: Paper accepted at NeurIPS 2026! Our early preview of the MultiNet v2.0 benchmark has been accepted at the VLM4RWD Workshop at NeurIPS 2026! Read our paper [here](https://arxiv.org/abs/2611.33162).
 - 🌀 2026-08-26: MultiNet v2.0 Early Preview - We evaluate 3 frontier VLMs on 50 2D mazes to understand how, where, and why they break in an environment that requires exploration, planning, long-horizon action taking, and causal reasoning. Read our technical report [here](https://www.fig.inc/blog/multinet-v2-preview/).
 - 🎓 2026-04-03: Paper accepted at CVPR 2026! Our work has been accepted at the [MMFM Workshop](https://mmfm-workshop.github.io/) at CVPR 2026! Read our paper [here](https://arxiv.org/abs/2512.11315).
 - 🌟 2025-10-13: Multinet v1.0 - We release our most comprehensive benchmark yet - evaluating a SoTA VLM, VLA, and generalist model on a wide variety of multimodal understanding and action datasets. Read more [here](https://multinet.ai/static/pages/Multinetv1.html)
