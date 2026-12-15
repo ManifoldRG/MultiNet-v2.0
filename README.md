@@ -141,7 +141,7 @@ To build your own maze, copy a spec from `gridworld/tasks/`, edit the layout and
 | Path | Contents |
 |---|---|
 | `gridworld/` | task specification, maze validator, BFS oracle, environment runner |
-| `gridworld/backends/` | MiniGrid (2D top-down) and MultiGrid state backends |
+| `gridworld/backends/` | environment backends: MiniGrid (2D top-down), MultiGrid and MuJoCo (3D first-person) |
 | `gridworld/render3d/` | MuJoCo 3D renderer: first-person and top-down cameras, start map |
 | `interface/renderer.py`, `interface/observation.py` | text domain projections: natural language (coordinates), ASCII and JSON observations |
 | `interface/` | episode runner, prompt assembly, action parsing, progress watchdog, episode logging |
