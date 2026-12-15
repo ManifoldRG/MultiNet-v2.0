@@ -17,8 +17,13 @@ from typing import Callable, Optional, TypeVar
 T = TypeVar("T")
 
 # 429 = rate limit; 500/502/503/504 = transient server-side failures;
-# 529 = Anthropic "overloaded" (transient; other providers never send it).
-_RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504, 529})
+# 529 = Anthropic "overloaded" (transient; other providers never send it);
+# 520-524 = Cloudflare, in front of the OpenAI API, got no usable answer from it.
+_RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 529})
+
+# The proxy gave up on the provider, which may have finished, and billed, the request.
+# 521 and 523 are not here: the proxy never reached the provider.
+_PROXY_LOST_REPLY = frozenset({520, 522, 524})
 
 
 _DROPPED_CONNECTION = (http.client.HTTPException, ConnectionError)
@@ -40,10 +45,11 @@ def is_retryable_error(exc: BaseException) -> bool:
 
 def may_have_billed(exc: BaseException) -> bool:
     """True when the provider may still have run, and billed, the request that
-    failed: a client-side timeout or a dropped connection. HTTP errors (429,
-    5xx, 529) are answers that replace the completion, so they are not billed."""
+    failed: a client-side timeout, a dropped connection, or a proxy that lost the
+    reply (520/522/524). Other HTTP errors (429, 5xx, 529) are answers that
+    replace the completion, so they are not billed."""
     if isinstance(exc, urllib.error.HTTPError):
-        return False
+        return exc.code in _PROXY_LOST_REPLY
     return isinstance(exc, (TimeoutError, socket.timeout, urllib.error.URLError) + _DROPPED_CONNECTION)
 
 
