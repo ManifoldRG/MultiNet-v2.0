@@ -42,6 +42,14 @@ class _Resp(io.BytesIO):
         return False
 
 
+def test_gpt63_astra_prices_and_no_flex():
+    """Pricing page, 2026-12-15: the same rates as GPT-6.2 Astra, no Flex."""
+    assert oa.price_for("gpt-6.3-astra", None) == (8.00, 0.40, 40.00)
+    assert oa.long_context_price_for("gpt-6.3-astra", None) == (16.00, 0.80, 60.00)
+    with pytest.raises(ValueError, match="Flex"):
+        oa.OpenAIAgent(oa.OpenAIConfig(model="gpt-6.3-astra", service_tier="flex"), api_key="k")
+
+
 def test_gpt62_astra_prices_and_no_flex():
     assert oa.price_for("gpt-6.2-astra", None) == (8.00, 0.40, 40.00)
     assert oa.long_context_price_for("gpt-6.2-astra", None) == (16.00, 0.80, 60.00)

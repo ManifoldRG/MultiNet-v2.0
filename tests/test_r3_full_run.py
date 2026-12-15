@@ -53,9 +53,9 @@ def test_full_run_is_108_capped_episodes_and_10260_worst_case():
     total, n = 0.0, 0
     for view in ("nl", "2d", "3d"):
         config = wc.build_run_config(view)
-        assert set(config["models"]) == {"fable52", "astra62"}
+        assert set(config["models"]) == {"fable52", "astra63"}
         for model, task, cap in wc.episode_caps(config):
-            assert cap == smoke.CAPS[model][view]  # the smoke's approved per-episode cap
+            assert cap == smoke.CAPS[{"astra63": "astra62"}.get(model, model)][view]  # the smoke's approved per-episode cap
             total, n = total + cap, n + 1
         for entry in config["models"].values():
             assert len(entry["tasks"]) == 18 and entry["spend_cap_scope"] == "episode"
@@ -85,6 +85,15 @@ def test_each_smoke_episode_has_the_same_settings_in_the_full_run(path):
         pipeline._runtime_model_config({k: v for k, v in ran_entry.items() if k not in drop})
 
 
+def test_gpt63_astra_is_the_default_with_gpt62s_settings_and_gpt62_runs_only_when_named():
+    registry = wc.load_models()
+    new, old = registry["models"]["astra63"], registry["models"]["astra62"]
+    assert {**new, "entry": {**new["entry"], "model": "gpt-6.2-astra"}} == old
+    assert new["entry"]["model"] == "gpt-6.3-astra"
+    assert wc.pick_models(registry) == registry["default_models"] == ["fable52", "astra63"]
+    assert set(wc.build_run_config("nl", models=["astra62"])["models"]) == {"astra62"}
+
+
 def test_november_configs_are_left_as_they_were():
     for view in ("nl", "2d", "3d"):
         old = json.loads((FIXTURES / f"run_config.r3_{view}.json").read_text())
@@ -98,9 +107,9 @@ def test_a_new_model_is_a_registry_entry_and_a_bad_one_is_refused():
                                    "caps_usd": {"nl": 5, "2d": 5, "3d": 5}, "worker_concurrency": 2}
     config = wc.build_run_config("nl", models=["neon4"], mazes=["mix_all"], registry=registry)
     assert config["models"]["neon4"]["spend_cap_usd"] == 5 and config["models"]["neon4"]["group"] == "neon4-r3"
-    registry["models"]["astra62"]["entry"]["service_tier"] = "flex"
+    registry["models"]["astra63"]["entry"]["service_tier"] = "flex"
     with pytest.raises(ValueError, match="no Flex tier"):
-        pipeline.check_agent_construction(wc.build_run_config("nl", models=["astra62"], registry=registry))
+        pipeline.check_agent_construction(wc.build_run_config("nl", models=["astra63"], registry=registry))
     with pytest.raises(ValueError, match="unknown maze"):
         wc.build_run_config("nl", mazes=["no_such_maze"])
 
@@ -129,7 +138,7 @@ def registry() -> dict:
     """The real model entries over a manifest of small mazes; Astra's cap cut to $6."""
     reg = copy.deepcopy(wc.load_models())
     reg["manifest"] = "gridworld/fixtures/manifest.json"
-    reg["models"]["astra62"]["caps_usd"] = {"nl": 6, "2d": 6, "3d": 6}
+    reg["models"]["astra63"]["caps_usd"] = {"nl": 6, "2d": 6, "3d": 6}
     return reg
 
 
@@ -148,11 +157,11 @@ def test_plan_lists_units_caps_topology_and_runs_the_coordinators_prepare(regist
     p = plan(registry, scored, stage="t1", view="3d", out_dir=tmp_path / "out")
     assert p["problems"] == [] and p["run_id"] == "r3full-t1-3d"
     assert [(e["key"], e["cap_usd"]) for e in p["episodes"]] == [
-        (f"3d:fable52:{SMALL}", 225.0), (f"3d:astra62:{SMALL}", 6.0)]
+        (f"3d:fable52:{SMALL}", 225.0), (f"3d:astra63:{SMALL}", 6.0)]
     assert p["worst_case_usd"] == 231.0 and p["stage_cap_usd"] == 231.0
     assert set(p["unit_ids"]) == {e["key"] for e in p["episodes"]}  # prepare planned exactly these
     workers = {w["name"]: w["worker_concurrency"] for w in p["topology"]["workers"]}
-    assert workers == {"r3full-t1-3d-fable52-r3-0": 4, "r3full-t1-3d-astra62-r3-0": 6}
+    assert workers == {"r3full-t1-3d-fable52-r3-0": 4, "r3full-t1-3d-astra63-r3-0": 6}
     assert p["topology"]["required_credentials"] == ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"]
     shipped = json.loads((tmp_path / "out" / "run_config.json").read_text())
     assert shipped["render"]["backend"] == "mujoco3d" and shipped == p["config"]
@@ -219,8 +228,8 @@ def test_ledger_holds_stage_caps_and_never_starts_an_episode_twice(registry, sco
 
     keys = one["episodes"]
     k = {(e["model"], e["maze"]): e["key"] for e in keys}
-    results = {k[("fable52", SMALL)]: ("verified", "completed", 60.0), k[("astra62", SMALL)]: ("verified", "cap_hit", 4.0),
-               k[("fable52", SMALL2)]: ("failed", None, 30.0), k[("astra62", SMALL2)]: ("pending", None, 0.0)}
+    results = {k[("fable52", SMALL)]: ("verified", "completed", 60.0), k[("astra63", SMALL)]: ("verified", "cap_hit", 4.0),
+               k[("fable52", SMALL2)]: ("failed", None, 30.0), k[("astra63", SMALL2)]: ("pending", None, 0.0)}
     flying = _report(ledger["stages"][one["run_id"]], {**results, k[("fable52", SMALL2)]: ("running", None, 85.0)})
     with pytest.raises(ValueError, match="still in flight"):
         full.ledger_finalize(ledger, one["run_id"], flying)
@@ -239,11 +248,11 @@ def test_ledger_holds_stage_caps_and_never_starts_an_episode_twice(registry, sco
     # Finished, capped and died episodes stay out; the one never started may run; a
     # died one runs again only when named.
     later = plan(registry, scored, stage="s4", view="nl", mazes=[SMALL, SMALL2], total_cap_usd=200, ledger=ledger)
-    assert [e["key"] for e in later["episodes"]] == [k[("astra62", SMALL2)]]
+    assert [e["key"] for e in later["episodes"]] == [k[("astra63", SMALL2)]]
     assert later["remaining_before_usd"] == 106.0 and len(later["skipped"]) == 3
     named = plan(registry, scored, stage="s5", view="nl", mazes=[SMALL, SMALL2], total_cap_usd=200, ledger=ledger,
                  relaunch=[k[("fable52", SMALL2)]])
-    assert sorted(e["key"] for e in named["episodes"]) == sorted([k[("astra62", SMALL2)], k[("fable52", SMALL2)]])
+    assert sorted(e["key"] for e in named["episodes"]) == sorted([k[("astra63", SMALL2)], k[("fable52", SMALL2)]])
     assert any("no earlier stage started it" in x for x in
                plan(registry, scored, stage="s6", view="2d", ledger=ledger, relaunch=["2d:fable52:nope"])["problems"])
 
@@ -329,11 +338,11 @@ def test_a_stage_end_to_end(view, backend, registry, scored, transport, tmp_path
     store.set_paused(False)
 
     _work(store, tmp_path / "wf", "fable52-r3", 4)
-    _work(store, tmp_path / "wa", "astra62-r3", 6)
+    _work(store, tmp_path / "wa", "astra63-r3", 6)
     rows = {r["model_key"]: r for r in store.budget_report()["units"]}
     assert (rows["fable52"]["status"], rows["fable52"]["outcome"]) == ("verified", "completed")
     # Astra: $1 a call, each reserving $2.64 (8k prompt + 64k output), under a $6 cap: 4 calls.
-    assert (rows["astra62"]["outcome"], rows["astra62"]["spend_usd"]) == ("cap_hit", 4.0)
+    assert (rows["astra63"]["outcome"], rows["astra63"]["spend_usd"]) == ("cap_hit", 4.0)
     assert transport.count("openai") == 4
     n = len(transport)
 
@@ -352,7 +361,7 @@ def test_a_stage_end_to_end(view, backend, registry, scored, transport, tmp_path
                      conditions=None, artifacts_root=coord, run_set_id=p["run_id"], difficulty_max_static_score=DMAX,
                      total_cap_usd=p["stage_cap_usd"], require_prescored=True, check_agents=True)
     _work(store, tmp_path / "wf2", "fable52-r3", 4)
-    _work(store, tmp_path / "wa2", "astra62-r3", 6)
+    _work(store, tmp_path / "wa2", "astra63-r3", 6)
     assert len(transport) == n
 
     store.seal()  # what `finalize` does first: this coordinator never assigns again
@@ -412,7 +421,7 @@ def test_launch_refuses_an_assign_window_that_reaches_the_floor(tmp_path):
 
 
 def test_a_real_launch_without_static_scores_stops_before_any_vm(tmp_path):
-    r = launcher(tmp_path, "launch", "--stage", "a", "--view", "nl", "--models", "astra62", "--mazes", "mix_all")
+    r = launcher(tmp_path, "launch", "--stage", "a", "--view", "nl", "--models", "astra63", "--mazes", "mix_all")
     assert r.returncode != 0 and "MISSING" in r.stdout and "nothing was created" in r.stderr
     assert not (tmp_path / "REAL_GCLOUD_CALLED").exists() and not (tmp_path / "ledger.json").exists()
 
@@ -424,7 +433,7 @@ def test_dry_run_of_the_whole_run_prints_108_episodes_and_every_command(tmp_path
     out = r.stdout
     assert out.count("NOT LAUNCHABLE") == 3 and "a real launch would stop before creating any VM" in out
     assert "== 108 episode(s) in 3 stage(s); worst case $10,260; run total cap $5,500.00" in out
-    assert out.count(":fable52:") == 54 and out.count(":astra62:") == 54
+    assert out.count(":fable52:") == 54 and out.count(":astra63:") == 54
     assert "fable52: 18 episodes x $225 = $4,050 worst case" in out
     creates = [l for l in out.splitlines() if "instances create" in l]
     assert len(creates) == 9  # per view: a coordinator and one API VM per model
@@ -538,7 +547,7 @@ exit 0
     env.update(env_over)
     env = {k: v for k, v in env.items() if v is not None}
     r = subprocess.run(["bash", str(REPO / "launch_r3_full.sh"), "launch", "--stage", "g", "--view", "nl",
-                        "--models", "astra62", "--mazes", SMALL], capture_output=True, text=True, env=env, cwd=REPO,
+                        "--models", "astra63", "--mazes", SMALL], capture_output=True, text=True, env=env, cwd=REPO,
                        stdin=subprocess.DEVNULL, timeout=300)
     return r, (log.read_text().splitlines() if log.exists() else [])
 
@@ -579,7 +588,7 @@ def test_launch_distributed_gates_exit_even_where_errexit_is_off(tmp_path, gate)
     (tmp_path / "bin" / "sleep").write_text("#!/usr/bin/env bash\nexit 0\n")
     (tmp_path / "bin" / "sleep").chmod(0o755)
     rc = tmp_path / "rc.json"
-    rc.write_text(json.dumps(wc.build_run_config("nl", models=["astra62"], mazes=["mix_all"])))
+    rc.write_text(json.dumps(wc.build_run_config("nl", models=["astra63"], mazes=["mix_all"])))
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ALLOW_DIRTY",
                                                            "TOTAL_CAP_USD", "REQUIRE_BUDGET")}
     env.update({"PATH": f"{fake.parent}:{Path(sys.executable).parent}:{os.environ['PATH']}", "RUN_ID": "gate-test",

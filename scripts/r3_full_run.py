@@ -1,13 +1,13 @@
 """Plan one stage of the R3 full run and keep the run's ledger (free, local).
 
-The R3 full run is 18 mazes x 3 views x the models in
+The R3 full run is 18 mazes x 3 views x the default models in
 gridworld/fixtures/r3_full/models.json, run by the distributed coordinator as
 budgeted jobs (scripts/distributed_run_pipeline.py, "Budgeted jobs"). One launch
 is one STAGE: one view, any subset of models and mazes, one coordinator, its own
 RUN_ID. launch_r3_full.sh drives the VMs; this script does everything that
 needs no cloud:
 
-    python -m scripts.r3_full_run plan --stage a1 --view nl --models astra62 \
+    python -m scripts.r3_full_run plan --stage a1 --view nl --models astra63 \
         --mazes mix_all mix_commitment --total-cap-usd 5500 \
         --prescored <root with tasks/> --difficulty-max 500000 [--out DIR] [--strict]
     python -m scripts.r3_full_run ledger [show | launching RUN_ID | launched RUN_ID |
@@ -241,7 +241,7 @@ def plan_stage(
     run_id = run_id_for(stage, view)
     problems: list[str] = []
     ids = wc.maze_ids(registry)
-    model_names = wc._pick(models, registry["models"], "model")
+    model_names = wc.pick_models(registry, models)
     maze_names = wc._pick(mazes, ids, "maze")
 
     prior = ledger["stages"].get(run_id)

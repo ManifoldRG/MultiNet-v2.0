@@ -1,8 +1,9 @@
 # R3 full run: operator runbook
 
 18 mazes (`gridworld/fixtures/manifest.r3.json`) x 3 views (nl, 2d, 3d) x the
-models in `gridworld/fixtures/r3_full/models.json` (Claude Fable 5.2, GPT-6.2
-Astra) = 108 episodes. The run is driven by the distributed coordinator on
+default models in `gridworld/fixtures/r3_full/models.json` (Claude Fable 5.2,
+GPT-6.3 Astra) = 108 episodes. GPT-6.2 Astra, the smoke's model, is still in the
+registry and runs only with `--models astra62`. The run is driven by the distributed coordinator on
 GCP. Everything here is PAID except the commands marked dry run.
 
 ## How it is cut up
@@ -15,18 +16,18 @@ GCP. Everything here is PAID except the commands marked dry run.
   largest unit of one launch.
 - **Episode settings** are the 2026-11-29 smoke's, per view and model
   (`tests/test_r3_full_run.py` compares each smoke config with the generated
-  one): xhigh, `max_tokens` 64000, stuck rule `death_portal_recovers: false`,
+  one; GPT-6.3 Astra has GPT-6.2 Astra's settings): xhigh, `max_tokens` 64000, stuck rule `death_portal_recovers: false`,
   stall K 30, Fable `cache_ttl` 1h and `timeout` 3600, Astra without Flex.
   The November `run_config.r3_{nl,2d,3d}.json` are not used.
 - **A new model** is one entry in `models.json` (request settings, caps per
-  view, worker concurrency). Nothing else changes.
+  view, worker concurrency). It runs by default only if `default_models` lists it.
 
 ## Money rules (enforced, not advisory)
 
 | | nl | 2d | 3d | 18 mazes, all views |
 |---|---|---|---|---|
 | Fable 5.2 cap per episode | $85 | $170 | $225 | $8,640 |
-| GPT-6.2 Astra cap per episode | $10 | $40 | $40 | $1,620 |
+| GPT-6.3 Astra cap per episode | $10 | $40 | $40 | $1,620 |
 
 Worst case of the whole run (every episode at its cap): **$10,260**.
 
@@ -110,8 +111,8 @@ fails before its coordinator started (nothing was spent), free its entry with
 1. **Dry run (free)**: prints every episode with its cap, `max_steps` and what
    the cap buys, the worst case, the topology and every gcloud command.
    `./launch_r3_full.sh launch --stage full --view all --dry-run`
-2. **First cheap step** (worst case $60): Astra on two mazes, one view.
-   `./launch_r3_full.sh launch --stage a1 --view nl --models astra62 --mazes mix_all base --dry-run`,
+2. **First cheap step** (worst case $10): Astra on one maze, text view.
+   `./launch_r3_full.sh launch --stage a1 --view nl --models astra63 --mazes mix_all --dry-run`,
    read it, then the same line without `--dry-run`.
 3. Watch: `./launch_r3_full.sh spend r3full-a1-nl` (live log, one line per
    heartbeat and outcome) and `status r3full-a1-nl` (every unit: status,

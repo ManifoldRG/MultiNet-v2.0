@@ -1,7 +1,7 @@
 """Build the R3 full-run fleet run configs: one per view, any subset of models and mazes.
 
     python gridworld/fixtures/r3_full/write_configs.py [--out DIR] [--views nl 2d 3d]
-        [--models fable52 astra62] [--mazes mix_all ...] [--concurrency fable52=4]
+        [--models fable52 astra63] [--mazes mix_all ...] [--concurrency fable52=4]
 
 Writes run_config.r3_full_<view>.json into --out (default artifacts/r3_full/configs,
 which git ignores: the configs are generated, models.json is the source) and prints
@@ -28,6 +28,11 @@ MAZE_PREFIX = "25x25_dense_kr_sg_kb_"
 
 def load_models(path: Optional[Path] = None) -> dict[str, Any]:
     return json.loads((path or HERE / "models.json").read_text(encoding="utf-8"))
+
+
+def pick_models(registry: dict[str, Any], wanted: Optional[Iterable[str]] = None) -> list[str]:
+    """The named models, or the registry's default_models when none is named."""
+    return _pick(wanted or registry.get("default_models"), registry["models"], "model")
 
 
 def maze_short(task_id: str) -> str:
@@ -73,7 +78,7 @@ def build_run_config(
     if view not in registry["views"]:
         raise ValueError(f"unknown view {view!r}; known: {registry['views']}")
     ids = maze_ids(registry)
-    model_names = _pick(models, registry["models"], "model")
+    model_names = pick_models(registry, models)
     maze_names = _pick(mazes, ids, "maze")
     keep = None if episodes is None else set(episodes)
     r3 = json.loads((FIXTURES / f"run_config.r3_{view}.json").read_text(encoding="utf-8"))

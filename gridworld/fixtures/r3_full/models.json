@@ -1,10 +1,14 @@
 {
-  "description": "Models of the R3 full run (18 mazes x nl/2d/3d). Hand-written: write_configs.py turns this into the fleet run configs. Adding a model is adding an entry here. 'entry' is the run-config model entry, the same request settings as the 2026-11-29 frontier smoke (tests/test_r3_full_run.py compares them). 'caps_usd' is the hard cap of ONE episode per view, the smoke's approved caps. 'worker_concurrency' is how many episodes the model's one API VM runs at once. 'usd_per_step' (optional, [low, high] per view) is the spend per environment step measured in the 2026-11-29 smoke; the planner uses it only to print how much of an episode's step budget its cap buys.",
+  "description": "Models of the R3 full run (18 mazes x nl/2d/3d). Hand-written: write_configs.py turns this into the fleet run configs. Adding a model is adding an entry here; 'default_models' are the ones a launch runs when --models is not given (the others run only when named). 'entry' is the run-config model entry, the same request settings as the 2026-11-29 frontier smoke (tests/test_r3_full_run.py compares them). 'caps_usd' is the hard cap of ONE episode per view, the smoke's approved caps. 'worker_concurrency' is how many episodes the model's one API VM runs at once. 'usd_per_step' (optional, [low, high] per view) is the spend per environment step measured in the 2026-11-29 smoke; the planner uses it only to print how much of an episode's step budget its cap buys.",
   "manifest": "gridworld/fixtures/manifest.r3.json",
   "views": [
     "nl",
     "2d",
     "3d"
+  ],
+  "default_models": [
+    "fable52",
+    "astra63"
   ],
   "models": {
     "fable52": {
@@ -35,6 +39,24 @@
           0.64
         ]
       }
+    },
+    "astra63": {
+      "entry": {
+        "provider": "openai",
+        "model": "gpt-6.3-astra",
+        "reasoning_effort": "xhigh",
+        "image_detail": "high",
+        "timeout": 1800,
+        "max_attempts": 30,
+        "max_tokens": 64000,
+        "enable_prompt_cache": true
+      },
+      "caps_usd": {
+        "nl": 10,
+        "2d": 40,
+        "3d": 40
+      },
+      "worker_concurrency": 6
     },
     "astra62": {
       "entry": {

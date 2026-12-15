@@ -7,7 +7,7 @@
 # out again without `requeue`. The fleet is launch_distributed.sh's: one
 # coordinator VM plus one API worker VM per model. Runbook: docs/r3-full-run.md.
 #
-#   ./launch_r3_full.sh launch --stage a1 --view nl --models astra62 --mazes mix_all ... [--dry-run]
+#   ./launch_r3_full.sh launch --stage a1 --view nl --models astra63 --mazes mix_all ... [--dry-run]
 #   ./launch_r3_full.sh status|spend|pause|resume RUN_ID [--dry-run]
 #   ./launch_r3_full.sh requeue RUN_ID UNIT_ID          # the only way a died/capped episode runs again
 #   ./launch_r3_full.sh close RUN_ID UNIT_ID            # a stale unit whose worker is gone: failed, keeps its spend

@@ -52,6 +52,8 @@ OPENAI_PRICES: Dict[str, Dict[str, Tuple[float, float, float]]] = {
     "gpt-6-astra": {"default": (10.00, 1.00, 50.00), "flex": (5.00, 0.50, 25.00)},
     # GPT-6.2 Astra has no Flex tier (pricing page, 2026-11-28).
     "gpt-6.2-astra": {"default": (8.00, 0.40, 40.00)},
+    # GPT-6.3 Astra: same rates as 6.2, no Flex tier (pricing page, 2026-12-15).
+    "gpt-6.3-astra": {"default": (8.00, 0.40, 40.00)},
     # gpt-6-sol / gpt-6-luna: same pricing page, fetched 2026-09-26.
     "gpt-6-sol": {"default": (2.00, 0.20, 10.00), "flex": (1.00, 0.10, 5.00)},
     "gpt-6-luna": {"default": (0.10, 0.01, 0.50), "flex": (0.05, 0.005, 0.25)},
@@ -65,9 +67,10 @@ LONG_CONTEXT_INPUT_TOKENS = 272_000
 OPENAI_LONG_CONTEXT_PRICES: Dict[str, Dict[str, Tuple[float, float, float]]] = {
     "gpt-6-astra": {"default": (20.00, 2.00, 75.00), "flex": (10.00, 1.00, 37.50)},
     "gpt-6.2-astra": {"default": (16.00, 0.80, 60.00)},
+    "gpt-6.3-astra": {"default": (16.00, 0.80, 60.00)},
 }
 # Models whose pricing page lists no Flex tier: service_tier="flex" fails closed.
-NO_FLEX = frozenset({"gpt-6.2-astra"})
+NO_FLEX = frozenset({"gpt-6.2-astra", "gpt-6.3-astra"})
 
 _RATE_LIMIT_HEADERS = (
     "x-ratelimit-limit-requests",
