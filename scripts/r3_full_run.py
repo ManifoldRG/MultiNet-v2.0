@@ -42,8 +42,10 @@ from typing import Any, Optional
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_LEDGER = REPO / ".runs" / "r3-full" / "ledger.json"
 # Paths whose change can move a static score: a bundle scored at another SHA is
-# accepted only if none of them differs.
-SCORING_PATHS = ("scorer", "gridworld", ":!gridworld/fixtures", ":!gridworld/render3d", ":!gridworld/backends")
+# accepted only if none of them differs. custom_env.py is the live env, which the
+# scorer never loads (tests/test_r3_full_run.py checks that).
+SCORING_PATHS = ("scorer", "gridworld", ":!gridworld/fixtures", ":!gridworld/render3d", ":!gridworld/backends",
+                 ":!gridworld/custom_env.py")
 
 
 def _write_configs():

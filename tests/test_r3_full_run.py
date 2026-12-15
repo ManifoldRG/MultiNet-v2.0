@@ -606,3 +606,18 @@ def test_launch_distributed_gates_exit_even_where_errexit_is_off(tmp_path, gate)
     r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=120)
     assert "main refused" in r.stdout, r.stdout[-500:] + r.stderr[-500:]
     assert not log.exists() or "instances create" not in log.read_text()
+
+
+def test_static_scoring_never_loads_the_live_env():
+    """Why SCORING_PATHS may leave out gridworld/custom_env.py: a drawing fix there moves no score."""
+    code = ("import json, sys\n"
+            "from gridworld.task_spec import TaskSpecification\n"
+            "from scorer.scoring import compute_canonical_paths, compute_static_score_artifact\n"
+            "spec = TaskSpecification.from_dict({'task_id': 't', 'seed': 0, 'maze': {'dimensions': [5, 5], 'walls': [],"
+            " 'start': [1, 1], 'goal': [3, 3]}, 'mechanisms': {}, 'goal': {'type': 'reach_position', 'target': [3, 3]},"
+            " 'max_steps': 50})\n"
+            "compute_static_score_artifact(spec)\n"
+            "sys.exit('gridworld.custom_env' in sys.modules)")
+    done = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
