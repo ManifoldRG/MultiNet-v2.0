@@ -45,7 +45,7 @@
 ### _Interested in evaluating your model's cross-domain generalization, or collaborating on research? [Let's work together](https://tally.so/r/7RGXaZ?utm_source=multinet-codebase&utm_medium=github&utm_campaign=multinet-v2-multi-domain-projections)_
 
 <p align="center">
-  <img src="assets/multi_domain_reels.gif" alt="GPT-6 Astra, Claude Opus 5.5 and Kimi K3 (columns) playing the same maze in the coordinates, ASCII, JSON, 2D image and 3D view domains (rows)" width="100%">
+  <img src="assets/multi_domain_reels.gif" alt="GPT-6 Astra, Claude Opus 5.5 and Kimi K3 (columns) playing the same maze in the coordinates, 2D image and 3D view domains (rows)" width="100%">
 </p>
 
 ## 📢 News
