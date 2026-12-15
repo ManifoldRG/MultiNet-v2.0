@@ -12,10 +12,11 @@ PROVIDER_ENV: Dict[str, str] = {
     "anthropic": "ANTHROPIC_API_KEY",
     "kimi": "MOONSHOT_API_KEY",
     "openai": "OPENAI_API_KEY",
+    "gemini": "GEMINI_API_KEY",
 }
 # api_key.txt line order (matches interface/agents/api_keys.py):
-# line 1 -> anthropic, line 2 -> kimi, line 3 -> openai.
-_API_KEY_FILE_ORDER = ("anthropic", "kimi", "openai")
+# line 1 -> anthropic, line 2 -> kimi, line 3 -> openai, line 4 -> gemini.
+_API_KEY_FILE_ORDER = ("anthropic", "kimi", "openai", "gemini")
 
 
 def parse_dotenv(path: Path) -> Dict[str, str]:

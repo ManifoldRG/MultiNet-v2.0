@@ -43,6 +43,15 @@ def hello_roundtrip(provider: str, key: str) -> Dict[str, object]:
             "reply": f"{reply} | rate_limits={agent.last_rate_limits}",
             "usage": agent.last_usage,
         }
+    elif provider == "gemini":
+        from interface.agents.gemini import GeminiAgent, GeminiConfig
+
+        # Neon at low thinking: thinking tokens count against the cap, so leave
+        # headroom for a visible reply. (Neither Gemini 4 model has a free tier.)
+        agent = GeminiAgent(
+            config=GeminiConfig(model="gemini-4-neon", max_tokens=1024, thinking_level="low"),
+            api_key=key,
+        )
     else:
         raise ValueError(f"Unknown provider: {provider!r}")
     reply = agent(messages)

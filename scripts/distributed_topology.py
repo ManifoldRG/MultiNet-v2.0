@@ -16,6 +16,7 @@ _CREDENTIAL_BY_PROVIDER = {
     "kimi": "MOONSHOT_API_KEY",
     "claude": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
+    "gemini": "GEMINI_API_KEY",
 }
 
 

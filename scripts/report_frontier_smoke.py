@@ -21,6 +21,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+from interface.agents import gemini  # noqa: E402
 from interface.agents.claude import claude_usage_usd  # noqa: E402
 from interface.agents.openai_agent import long_context_price_for, price_for, usage_cost_usd  # noqa: E402
 
@@ -40,6 +41,10 @@ def arm_of(run_dir: Path) -> str:
 def spend(model: str, queries: list[dict]) -> float:
     if model.startswith("claude"):
         return sum(claude_usage_usd(model, q.get("usage")) for q in queries)
+    if model in gemini.GEMINI_PRICES:
+        # Priced at the tier each call says it was served on (standard when it says nothing).
+        return sum(gemini.usage_cost_usd(q.get("usage"), gemini.price_for(
+            model, (q.get("api_meta") or {}).get("service_tier"))) for q in queries)
     tier = TIER.get(model)
     return sum(usage_cost_usd(q.get("usage"), price_for(model, tier), long_context_price_for(model, tier))
                for q in queries)

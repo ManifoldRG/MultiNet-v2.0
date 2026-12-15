@@ -1222,9 +1222,28 @@ def _build_agent_from_spec(name: str, model_cfg: dict[str, Any]) -> tuple[Agent,
             if key in model_cfg:
                 setattr(cfg, key, model_cfg[key])
         return OpenAIAgent(config=cfg), model or cfg.model
+    if provider == "gemini":
+        from interface.agents.gemini import GeminiAgent, GeminiConfig
+
+        cfg = GeminiConfig(temperature=temperature)
+        if model:
+            cfg.model = model
+        if max_tokens:
+            cfg.max_tokens = int(max_tokens)
+        if "timeout" in model_cfg:
+            cfg.timeout = float(model_cfg["timeout"])
+        if "max_attempts" in model_cfg:
+            cfg.max_attempts = int(model_cfg["max_attempts"])
+        if model_cfg.get("spend_cap_usd") is not None:
+            cfg.spend_cap_usd = float(model_cfg["spend_cap_usd"])
+        for key in ("thinking_level", "thinking_summaries", "service_tier", "media_resolution",
+                    "stream", "store", "base_url"):
+            if key in model_cfg:
+                setattr(cfg, key, model_cfg[key])
+        return GeminiAgent(config=cfg), model or cfg.model
     raise ValueError(
         f"Model {name!r}: unknown provider {provider!r} "
-        "(expected 'claude', 'kimi', 'openai', 'qwen', or 'qwen_vllm')."
+        "(expected 'claude', 'kimi', 'openai', 'gemini', 'qwen', or 'qwen_vllm')."
     )
 
 
@@ -1290,8 +1309,8 @@ def main(argv: Optional[list[str]] = None) -> None:
     parser.add_argument("--experiment", choices=["test1", "test2", "test3", "r1", "all"], default="all")
     parser.add_argument(
         "--agent",
-        choices=["claude", "kimi", "openai", "qwen"],
-        help="Single-model provider (claude, kimi, openai, or qwen).",
+        choices=["claude", "kimi", "openai", "gemini", "qwen"],
+        help="Single-model provider (claude, kimi, openai, gemini, or qwen).",
     )
     args = parser.parse_args(argv)
 

@@ -1,0 +1,35 @@
+{
+  "description": "R3 Gemini 4 smoke: neon on mix_all, NL. R3 cell unchanged (copied from run_config.r3_nl.json, R3 stuck rule pinned); one episode, proposed hard cap $30 incl. the one-worst-call reserve.",
+  "manifest": "gridworld/fixtures/manifest.r3.json",
+  "experiment_config": {
+    "prompting": "minimal",
+    "observation": "text_only",
+    "context_window": "full",
+    "chat_history": "stateless",
+    "in_context_learning": "zero_shot",
+    "action_space": "egocentric",
+    "querying": "step_by_step",
+    "progress_stall_k": 30,
+    "prompt_cache": true,
+    "death_portal_recovers": false
+  },
+  "models": {
+    "neon": {
+      "provider": "gemini",
+      "model": "gemini-4-neon",
+      "thinking_level": "xhigh",
+      "max_tokens": 64000,
+      "timeout": 1800,
+      "max_attempts": 8,
+      "group": "neon-smoke",
+      "worker_count": 1,
+      "worker_role": "worker",
+      "worker_concurrency": 1,
+      "max_in_flight": 1,
+      "tasks": [
+        "25x25_dense_kr_sg_kb_mix_all_0"
+      ],
+      "spend_cap_usd": 30
+    }
+  }
+}
