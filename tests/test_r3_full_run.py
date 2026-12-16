@@ -186,16 +186,17 @@ def test_plan_refuses_missing_stale_or_too_hard_static_scores(registry, scored, 
     assert any("OVER DIFFICULTY_MAX" in x for x in over["problems"])
 
 
-def test_static_scores_are_checked_against_the_commit_they_were_scored_at(registry, scored):
+def test_static_scores_are_checked_against_the_commit_they_were_scored_at(registry, scored, monkeypatch):
     assert full.check_prescored_sha("HEAD").startswith("ok")
     assert full.check_prescored_sha(None).startswith("UNVERIFIED")
     assert full.check_prescored_sha("not-a-commit").startswith("UNVERIFIED")
     assert any("UNVERIFIED" in x for x in plan(registry, scored, stage="t", view="nl", prescored_sha=None)["problems"])
-    # PR #57's merge base predates the R3 mazes and the current scorer: refused.
-    old = subprocess.run(["git", "-C", str(REPO), "rev-list", "--max-parents=0", "HEAD"], capture_output=True,
-                         text=True).stdout.split()
-    if old:
-        assert not full.check_prescored_sha(old[-1]).startswith("ok")
+    # An older commit, faked: CI checks out one commit, so there is no real one to use.
+    real = full._git
+    monkeypatch.setattr(full, "_git", lambda *a: "scorer/static.py" if a[0] == "diff" else real(*a))
+    assert full.check_prescored_sha("HEAD").startswith("MISMATCH: scoring code changed")
+    monkeypatch.setattr(full, "_git", lambda *a: "0" * 40 if a[-1] == "HEAD:ogbench" else real(*a))
+    assert full.check_prescored_sha("HEAD").startswith("MISMATCH: the maze submodule differs")
 
 
 def _report(stage_entry: dict, results: dict) -> dict:
