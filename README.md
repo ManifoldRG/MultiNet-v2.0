@@ -1,7 +1,7 @@
 <p align="center">
   <kbd>
   <img src="assets/multinet_logo.png" alt="MultiNet Logo" style="height:200px; border-radius:50%;">
-  <h1 align="center" style="display: inline-block; vertical-align: middle; margin-left: 20px;">MultiNet v2.0: Frontier Reasoning Agents Are Inconsistent Across Multi-Domain Mazes</h1>
+  <h1 align="center" style="display: inline-block; vertical-align: middle; margin-left: 20px;">MultiNet v2.0: An Interactive Benchmark for Multimodal Generalization</h1>
   </kbd>
 </p>
 
