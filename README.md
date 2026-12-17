@@ -45,7 +45,7 @@
 ### _Interested in evaluating your model's cross-domain generalization, or collaborating on research? [Let's work together](https://info.fig.inc/interest?utm_source=multinet-codebase&utm_medium=github&utm_campaign=multinet-v2-multi-domain-projections)_
 
 <p align="center">
-  <img src="assets/multi_domain_reels.gif" alt="GPT-6 Astra, Claude Opus 5.5 and Kimi K3 (columns) playing the same maze in the coordinates, 2D image and 3D view domains (rows)" width="100%">
+  <img src="assets/multi_domain_reels.gif" alt="GPT-6 Astra, Claude Opus 5.5 and Kimi K3 (columns) playing MultiNet v2.0 mazes in the natural language, 2D image and 3D view domains (rows)" width="100%">
 </p>
 
 ## 📢 News
@@ -99,9 +99,10 @@ git clone https://github.com/ManifoldRG/MultiNet-v2.0.git
 cd MultiNet-v2.0
 
 conda create -n multinet-v2 python=3.10 && conda activate multinet-v2
-# (or: python -m venv .venv && source .venv/bin/activate)
 pip install -e ".[dev,visual,mujoco3d]"
 ```
+
+If you don't use conda, replace the `conda` line with `python -m venv .venv && source .venv/bin/activate` (Python 3.10 or newer).
 
 Mazes are declarative JSON task specifications. Load an example maze, validate it with the BFS oracle, and project it into the text and 2D domains:
 
@@ -127,7 +128,7 @@ backend.reset(seed=0)
 Image.fromarray(backend.render()).save("maze_2d.png")
 ```
 
-Render the same maze in 3D, from above and in first person:
+Render the same maze in 3D, from above and in first person (on Linux, first run `sudo apt-get install libosmesa6`):
 
 ```bash
 python -m scripts.render_3d_mazes --mazes gridworld/tasks/tier3/key_switch_001.json \
