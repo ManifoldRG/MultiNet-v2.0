@@ -36,9 +36,9 @@ class Mujoco3DBackend(AbstractGridBackend):
         if start_map and camera == "top_down":
             raise ValueError("start_map adds a top-down map; the top_down camera already is one")
         # Run-config render.start_map: reset() also snapshots the reset state
-        # from above (start_map_frame) with a second, lazily built renderer.
+        # from above (start_map_frame) with a second renderer, built for the
+        # snapshot and closed right after it.
         self.start_map = bool(start_map)
-        self._map_renderer = None
         self._start_map: Optional[np.ndarray] = None
         self._start_map_spec: Optional[TaskSpecification] = None
         self.state_backend = state_backend
@@ -47,28 +47,22 @@ class Mujoco3DBackend(AbstractGridBackend):
         self._camera = camera
         self._tilt: Optional[int] = None  # demo tilt level; overrides the preset while set
         self._renderer = None
+        self._unloaded = False  # release_renderer() freed the scene; the next frame rebuilds it
         self._frame: Optional[np.ndarray] = None
         self._frame_key = None
 
     def configure(self, task_spec: TaskSpecification) -> None:
         check_supported(task_spec)  # before touching the state backend
-        from ..render3d.renderer import SceneRenderer  # lazy: mujoco loads only when used
-
         # Atomic: build the new renderer before touching anything, so a failed
         # build (GL context, scene compile) leaves the old task fully playable.
-        renderer = SceneRenderer(
-            task_spec,
-            camera=self._camera,
-            resolution=self.resolution,
-            wall_height=self.wall_height,
-            tilt=self._tilt,
-        )
+        renderer = self._build_renderer(task_spec)
         try:
             self.state_backend.configure(task_spec)
         except BaseException:
             renderer.close()
             raise
         old, self._renderer = self._renderer, renderer
+        self._unloaded = False
         if old is not None:
             old.close()
         self.task_spec = task_spec
@@ -76,21 +70,55 @@ class Mujoco3DBackend(AbstractGridBackend):
         self._frame = None
         self._frame_key = None
 
-    def reset(self, seed: Optional[int] = None) -> tuple[np.ndarray, GridState, dict]:
+    def _build_renderer(self, task_spec: TaskSpecification):
+        from ..render3d.renderer import SceneRenderer  # lazy: mujoco loads only when used
+
+        return SceneRenderer(
+            task_spec,
+            camera=self._camera,
+            resolution=self.resolution,
+            wall_height=self.wall_height,
+            tilt=self._tilt,
+        )
+
+    @property
+    def _ready(self) -> bool:
+        return self._renderer is not None or self._unloaded
+
+    @property
+    def renderer_loaded(self) -> bool:
+        return self._renderer is not None
+
+    def release_renderer(self) -> None:
+        """Free the MuJoCo scene and its GL context (tens of MB) while keeping
+        the episode: the next new frame rebuilds it. For servers holding many
+        games. Call on the thread that renders."""
+        if self._renderer is not None:
+            self._renderer.close()
+            self._renderer = None
+            self._unloaded = True
+
+    def _loaded_renderer(self):
         if self._renderer is None:
+            self._renderer = self._build_renderer(self.task_spec)
+            self._unloaded = False
+        return self._renderer
+
+    def reset(self, seed: Optional[int] = None) -> tuple[np.ndarray, GridState, dict]:
+        if not self._ready:
             raise RuntimeError("Backend must be configured before reset()/step()")
         _flat, state, info = self.state_backend.reset(seed=seed)
         self._capture_start_map(state)
         return self._frame_for(state), state, info
 
     def step(self, action: int) -> tuple[np.ndarray, float, bool, bool, GridState, dict]:
-        if self._renderer is None:
+        if not self._ready:
             raise RuntimeError("Backend must be configured before reset()/step()")
         _flat, reward, terminated, truncated, state, info = self.state_backend.step(action)
         return self._frame_for(state), reward, terminated, truncated, state, info
 
     def render(self) -> np.ndarray:
-        if self._renderer is None:
+        if not self._ready:
             raise RuntimeError("Backend must be configured before render()")
         return self._frame_for(self.state_backend.get_state())
 
@@ -116,7 +144,7 @@ class Mujoco3DBackend(AbstractGridBackend):
             self._tilt,
         )
         if self._frame is None or key != self._frame_key:
-            self._frame = self._renderer.render(state, doors, rotators=rotators, freeze=freeze)
+            self._frame = self._loaded_renderer().render(state, doors, rotators=rotators, freeze=freeze)
             self._frame_key = key
         # The caller's own array, as MiniGrid returns: drawing on it must not
         # change the cached frame.
@@ -126,7 +154,7 @@ class Mujoco3DBackend(AbstractGridBackend):
         """Display-only frame ``fraction`` of the way through a turn from
         ``from_direction`` to the current heading. State and the cached frame
         are untouched; the compass shows whichever heading is nearer."""
-        if self._renderer is None:
+        if not self._ready:
             raise RuntimeError("Backend must be configured before render_turn()")
         fraction = min(max(float(fraction), 0.0), 1.0)
         if fraction >= 1.0:
@@ -135,7 +163,7 @@ class Mujoco3DBackend(AbstractGridBackend):
         start = DIRECTION_YAW[int(from_direction)]
         delta = (DIRECTION_YAW[int(state.agent_direction)] - start + 180.0) % 360.0 - 180.0
         shown = state if fraction >= 0.5 else dataclasses.replace(state, agent_direction=int(from_direction))
-        return self._renderer.render(
+        return self._loaded_renderer().render(
             shown,
             self.state_backend.door_states(),
             rotators=self.state_backend.rotator_directions(),
@@ -225,29 +253,28 @@ class Mujoco3DBackend(AbstractGridBackend):
     def _capture_start_map(self, state: GridState) -> None:
         if not self.start_map:
             return
-        if self._map_renderer is not None and self._map_renderer.spec is not self.task_spec:
-            self._map_renderer.close()
-            self._map_renderer = None
-        if self._map_renderer is None:
-            from ..render3d.renderer import SceneRenderer  # lazy: mujoco loads only when used
+        from ..render3d.renderer import SceneRenderer  # lazy: mujoco loads only when used
 
-            self._map_renderer = SceneRenderer(
-                self.task_spec, camera="top_down", resolution=self.resolution, wall_height=self.wall_height
-            )
-        self._start_map = self._map_renderer.render(
-            state,
-            self.state_backend.door_states(),
-            rotators=self.state_backend.rotator_directions(),
-            freeze=self.state_backend.freeze_remaining(),
+        # Drawn once per reset, so the scene is not kept: a second live GL
+        # context would double what each 3D episode holds.
+        renderer = SceneRenderer(
+            self.task_spec, camera="top_down", resolution=self.resolution, wall_height=self.wall_height
         )
+        try:
+            self._start_map = renderer.render(
+                state,
+                self.state_backend.door_states(),
+                rotators=self.state_backend.rotator_directions(),
+                freeze=self.state_backend.freeze_remaining(),
+            )
+        finally:
+            renderer.close()
         self._start_map_spec = self.task_spec
 
     def close(self) -> None:
-        if self._map_renderer is not None:
-            self._map_renderer.close()
-            self._map_renderer = None
         if self._renderer is not None:
             self._renderer.close()
             self._renderer = None
+        self._unloaded = False
         self._configured = False
         self.state_backend.close()

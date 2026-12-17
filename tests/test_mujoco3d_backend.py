@@ -406,3 +406,31 @@ def test_tilt_anchor_levels_render_exactly_like_their_presets():
         finally:
             tilted.close()
             plain.close()
+
+
+def test_release_renderer_keeps_the_episode_and_its_pictures():
+    spec = TaskSpecification.from_dict(CORRIDOR)
+    kept = get_backend("mujoco3d", camera="first_person", resolution=RES, start_map=True)
+    released = get_backend("mujoco3d", camera="first_person", resolution=RES, start_map=True)
+    try:
+        for backend in (kept, released):
+            backend.configure(spec)
+            backend.reset(seed=0)
+        for action in (A.TURN_LEFT, A.TURN_RIGHT, A.MOVE_FORWARD, A.MOVE_FORWARD):
+            released.release_renderer()
+            assert not released.renderer_loaded
+            np.testing.assert_array_equal(released.render(), kept.render())  # cached frame, no rebuild
+            assert not released.renderer_loaded
+            a, b = kept.step(int(action)), released.step(int(action))
+            np.testing.assert_array_equal(a[0], b[0])
+            assert _canon(a[4]) == _canon(b[4])
+        np.testing.assert_array_equal(kept.start_map_frame(), released.start_map_frame())
+        released.release_renderer()
+        released.set_camera("top_down")  # while unloaded: the rebuild uses the new view
+        kept.set_camera("top_down")
+        np.testing.assert_array_equal(released.render(), kept.render())
+    finally:
+        kept.close()
+        released.close()
+    with pytest.raises(RuntimeError):
+        released.render()  # closed, not merely unloaded

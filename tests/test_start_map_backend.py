@@ -94,13 +94,20 @@ def test_start_map_follows_a_reconfigured_spec():
         backend.close()
 
 
-def test_close_releases_the_map_renderer():
+def test_the_start_map_does_not_keep_a_second_scene(monkeypatch):
+    from gridworld.render3d.renderer import SceneRenderer
+
+    live = set()
+    real_build, real_close = SceneRenderer._build, SceneRenderer.close
+    monkeypatch.setattr(SceneRenderer, "_build", lambda self: (real_build(self), live.add(id(self)))[0])
+    monkeypatch.setattr(SceneRenderer, "close", lambda self: (real_close(self), live.discard(id(self)))[0])
     backend = get_backend("mujoco3d", camera="first_person", resolution=RES, start_map=True)
     backend.configure(r1_spec())
     backend.reset(seed=0)
-    assert backend._map_renderer is not None
+    assert backend.start_map_frame() is not None
+    assert len(live) == 1  # only the agent's view
     backend.close()
-    assert backend._map_renderer is None
+    assert not live
 
 
 def test_no_start_map_without_the_flag_or_on_2d():

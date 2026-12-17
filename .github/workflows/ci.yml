@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: '3.10'
       - run: sudo apt-get update && sudo apt-get install -y libosmesa6   # headless MuJoCo (render3d tests)
-      - run: pip install -e ".[dev,visual,mujoco3d]"
+      - run: pip install -e ".[dev,visual,mujoco3d,web]"
       - run: pytest -q   # addopts already excludes ogbench collection and slow benchmarks
         env:
           MUJOCO_GL: osmesa

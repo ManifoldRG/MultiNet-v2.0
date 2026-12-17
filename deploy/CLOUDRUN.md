@@ -22,7 +22,7 @@ browser on multinet.ai. Two things follow:
   write path to anything, and no access to the rest of the project. Worst case
   from abuse is compute cost and games evicted early by the LRU cap.
 
-**What it costs.** Roughly **$9-11/month**, and close to flat regardless of
+**What it costs.** Roughly **$18-21/month**, and close to flat regardless of
 traffic - about 99% of it is the charge for keeping one container warm. Full
 breakdown in "What it costs" below. `--max-instances=1` also caps the blast
 radius: a traffic spike or a scraper cannot fan out into a surprise bill, it
@@ -88,7 +88,7 @@ gcloud run deploy multinet-maze \
   --allow-unauthenticated \
   --min-instances=1 \
   --max-instances=1 \
-  --memory=512Mi \
+  --memory=2Gi \
   --cpu=1 \
   --concurrency=80 \
   --set-env-vars MULTINET_CORS_ORIGINS=https://multinet.ai,MULTINET_MAX_GAMES=256
@@ -100,19 +100,37 @@ enable the Cloud Build and Artifact Registry APIs if they are not already on.
 
 ## Sizing
 
-Measured in this image, not estimated: **62MB resident at idle**, 0.13% CPU
-idle, ~0.4MB per live game, 73ms to start a game, 4ms per move. At
-`MULTINET_MAX_GAMES=256` the ceiling is roughly 164MB, so 512Mi has real
-headroom. Raise memory before raising the game cap.
+Measured in this image under a 2 GB limit, with games arriving faster than a
+real launch:
 
-(An earlier ~113MB figure came from the desktop pygame path, not this image.
-The container never opens a display - see the SDL dummy drivers in the
-Dockerfile - and is correspondingly lighter.)
+| State | Memory |
+|---|---|
+| Idle | 134 MB |
+| 300 page loads (each starts a 2D game; 255 stay live) | 396 MB |
+| 255 live games, every one in 3D (450 started) | 1.69 GB, flat |
 
-`--concurrency=80` is the Cloud Run default and is not the bottleneck - moves
-are single-digit milliseconds. With `--max-instances=1`, 80 simultaneous
-in-flight *requests* is the hard ceiling; concurrent *players* can be far
-higher, since a player is idle between moves.
+**2Gi is the floor for `MULTINET_MAX_GAMES=256`.** With 512Mi or 1Gi the server
+is killed once a few people play in 3D, and every live game is lost. To go
+smaller, lower the game cap too. Raise memory before raising either cap.
+
+What keeps it flat (do not undo these separately):
+
+- **All games share one thread** (`demo/api/registry.py`). Software GL keeps
+  about 115 MB in every thread that has drawn a 3D frame, so one thread per
+  game does not fit.
+- **`MULTINET_MAX_3D_SCENES`** (default 4) bounds how many 3D scenes stay
+  loaded. Any number of people can play in 3D; a player beyond the limit waits
+  a fraction of a second longer while their scene is rebuilt. With 8, the all-3D
+  case above needs 2.1 GB.
+- **`MALLOC_ARENA_MAX=1`**, set in the Dockerfile.
+
+**CPU.** One is enough day to day. For a launch use `--cpu=2`: with 38 people
+moving nonstop (8 of them in 3D) a move takes about 0.8 s instead of 2 s. It
+adds about $6.50 a month, billed by the second, so drop it afterwards.
+
+`--concurrency=80` is the Cloud Run default. With `--max-instances=1`, 80
+simultaneous in-flight *requests* is the hard ceiling; concurrent *players* can
+be far higher, since a player is idle between moves.
 
 Note `_evict_overflow` uses `>=`, so `MULTINET_MAX_GAMES=256` actually holds
 255 games. Harmless, just don't be surprised by the off-by-one.
@@ -123,8 +141,12 @@ Note `_evict_overflow` uses `>=`, so `MULTINET_MAX_GAMES=256` actually holds
 |---|---|---|
 | `MULTINET_CORS_ORIGINS` | `https://multinet.ai` | Defaults to localhost only; without this every browser request fails. Add other origins comma-separated. |
 | `MULTINET_MAX_GAMES` | `256` | Default 64 is a dev cap. |
+| `MULTINET_MAX_3D_SCENES` | *(unset)* | Default 4. 3D scenes kept loaded at once; see Sizing. |
 | `MULTINET_R1_RESULTS_CSV` | *(unset)* | Only if the results table is mounted somewhere other than the vendored `demo/data/` copy. |
-| `MULTINET_SETTINGS_EDITABLE` | *(unset)* | Leave off. Frozen config is the R1 protocol. |
+| `MULTINET_R2_RESULTS_JSON` | *(unset)* | Only if the Mechanics-15 results catalog lives somewhere other than the vendored `demo/data/mechanics_15_results_catalog.json`. |
+| `MULTINET_SETTINGS_EDITABLE` | *(unset)* | Default on: players can switch the view (2D, coordinates, ASCII, JSON, 3D). Every other setting stays fixed to the protocol the models ran under. Set `0` to freeze the view as well. |
+| `MUJOCO_GL` | `osmesa` *(set in the Dockerfile)* | Software rendering for the 3D view; Cloud Run has no GPU. |
+| `MALLOC_ARENA_MAX` | `1` *(set in the Dockerfile)* | Stops memory creeping up with traffic; see Sizing. |
 | `PORT` | *(injected)* | Cloud Run sets it; the Dockerfile honours it. |
 
 ## Verify
@@ -135,7 +157,7 @@ URL=$(gcloud run services describe multinet-maze \
         --format='value(status.url)')
 
 curl -s "$URL/api/health"                        # {"ok":true}
-curl -s "$URL/api/game/tasks" | head -c 200      # 42 tasks
+curl -s "$URL/api/game/tasks" | head -c 200      # the 15 Mechanics-15 mazes
 
 # CORS preflight must echo the site origin back, or the maze silently fails.
 curl -si -X OPTIONS "$URL/api/game/start" \
@@ -186,32 +208,30 @@ Measured, not estimated. Response sizes came from the running container:
 `/start` 4.7KB, `/action` 3.7KB average, `gridImage` 3.4KB (an encoded grid,
 not a PNG). A 60-move game is about **38KB** of egress.
 
-At 1 vCPU / 512Mi, `min=max=1`, request-based billing, us-central1. A month is
+At 1 vCPU / 2Gi, `min=max=1`, request-based billing, us-central1. A month is
 ~2,628,000 seconds and `--min-instances=1` is billed for all of them.
 
 | Line | Calculation | Cost |
 |---|---|---|
 | Idle CPU | (2,628,000 - 180,000 free) x $0.0000025 | $6.12 |
-| Memory | (1,314,000 - 360,000 free) x $0.0000025 | $2.39 |
+| Memory | (5,256,000 - 360,000 free) x $0.0000025 | $12.24 |
 | Requests | 610k at 10k games - under the 2M free tier | $0.00 |
 | Active CPU uplift | ~3,200 vCPU-s x $0.0000215 | $0.07 |
 | Egress | 10k games x 38KB = 380MB | ~$0.05 |
-| **Total** | | **~$8.60** |
+| **Total** | | **~$18.50** |
 
 **~99% of that is idle charge.** You are paying to keep a container warm, not
 to serve traffic: 10,000 games costs about twelve cents. At 100,000 games a
-month it is still only ~$11.40 (requests +$1.64, egress +$0.46, CPU +$0.69).
+month it is still only ~$21 (requests +$1.64, egress +$0.46, CPU +$0.69).
 
 Two caveats. The free tier is per *billing account*, not per service - if
-something else consumes it the baseline rises to $9.86. And Google changes
+something else consumes it the baseline rises to about $20. And Google changes
 these rates, so re-check before relying on the number.
 
-**Trimming.** The container measures 62MB resident and 0.13% CPU at idle, well
-under what is provisioned. `--cpu=0.5 --memory=256Mi` would cut this to roughly
-$4-5/month. Deploy at 1 vCPU / 512Mi anyway for launch week: 256Mi leaves only
-~100MB above the 255-game ceiling, and half a vCPU makes a spike queue instead
-of absorb. Watch the metrics for a week, then trim - it is a one-line redeploy,
-and the $5 saved is worth less than a maze that stutters on launch day.
+**Trimming.** Memory is two thirds of the bill. After launch week, look at peak
+memory on the Metrics tab: `--memory=1Gi` with `MULTINET_MAX_GAMES=64` and
+`MULTINET_MAX_3D_SCENES=2` saves about $7 a month, at the price of closing idle
+games sooner (tested with every game in 3D: 756 MB).
 
 ## Teardown
 
