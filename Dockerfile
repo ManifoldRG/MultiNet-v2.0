@@ -19,9 +19,13 @@ FROM python:3.11-slim
 # MUJOCO_GL=osmesa: the 3D view (play mode "3d") renders in software, as on
 # the eval VMs (deploy/setup_mujoco3d.sh), because Cloud Run has no GPU or
 # display. OSMesa is the libosmesa6 system library installed below.
+#
+# MALLOC_ARENA_MAX=1: glibc otherwise gives each thread its own heap and keeps
+# what they free, so memory creeps up with traffic.
 ENV SDL_VIDEODRIVER=dummy \
     SDL_AUDIODRIVER=dummy \
     MUJOCO_GL=osmesa \
+    MALLOC_ARENA_MAX=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1

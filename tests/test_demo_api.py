@@ -197,10 +197,42 @@ def test_expired_games_are_closed_on_the_next_request(client):
     assert client.post(f"/api/game/{old}/action", json={"action": "TURN_LEFT"}).status_code == 404
 
 
-def test_each_game_has_its_own_thread(client):
-    a = _start(client)["gameId"]
-    b = _start(client)["gameId"]
-    assert api.registry._games[a].thread is not api.registry._games[b].thread
+def test_all_games_share_one_thread(client):
+    """A thread that has drawn in 3D keeps ~115 MB, so a thread per game ran
+    the server out of memory."""
+    import threading
+
+    gids = [_start(client)["gameId"] for _ in range(3)]
+    seen = {client.portal.call(api.registry._games[g].run, threading.get_ident) for g in gids}
+    assert len(seen) == 1 and seen != {threading.get_ident()}
+
+
+def test_only_the_most_recent_3d_scenes_stay_loaded(client, monkeypatch):
+    """Over the limit, the least recently used game's scene is unloaded and
+    comes back, with the same picture, on its next move."""
+    if not r1_tasks.mujoco_available():
+        pytest.skip("no 3D renderer on this host")
+    monkeypatch.setattr(api.registry, "max_3d_scenes", 2)
+    moves = ("TURN_RIGHT", "MOVE_FORWARD", "TURN_LEFT")
+
+    def play(gid, action):
+        res = client.post(f"/api/game/{gid}/action", json={"action": action})
+        assert res.status_code == 200, res.text
+        return res.json()["view"]["gridImage"]
+
+    alone = _start(client, playMode="3d")["gameId"]
+    expected = [play(alone, a) for a in moves]
+    games = [_start(client, playMode="3d")["gameId"] for _ in range(4)]
+    loaded = [api.registry._games[g].session.backend.renderer_loaded for g in games]
+    assert loaded == [False, False, True, True]
+    # Taking turns, every move of games[0] and games[1] needs a rebuild.
+    got = {g: [] for g in games}
+    for a in moves:
+        for g in games:
+            got[g].append(play(g, a))
+            assert sum(e.session.backend.renderer_loaded for e in api.registry._games.values()
+                       if hasattr(e.session.backend, "renderer_loaded")) <= 2
+    assert all(frames == expected for frames in got.values())
 
 
 def test_mechanics15_maze_opened_by_path_finds_its_results():

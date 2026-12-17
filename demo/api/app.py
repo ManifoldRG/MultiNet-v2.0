@@ -12,6 +12,8 @@ Environment:
                               fixed. Set to 0 to freeze the view too.
   MULTINET_CORS_ORIGINS       comma-separated allowed origins.
   MULTINET_MAX_GAMES          live games per instance (default 64).
+  MULTINET_MAX_3D_SCENES      3D scenes kept loaded at once (default 4); other
+                              3D games rebuild theirs on their next move.
   MULTINET_R2_RESULTS_JSON    Mechanics-15 results catalog to compare against
                               (default: the vendored
                               demo/data/mechanics_15_results_catalog.json).
@@ -74,11 +76,17 @@ _CORS_ORIGINS = _env_origins(
     "http://127.0.0.1:5500,http://localhost:5500,http://127.0.0.1:8899,http://localhost:8899",
 )
 
-registry = GameRegistry(max_games=int(os.environ.get("MULTINET_MAX_GAMES", "64")))
+registry = GameRegistry(
+    max_games=int(os.environ.get("MULTINET_MAX_GAMES", "64")),
+    max_3d_scenes=int(os.environ.get("MULTINET_MAX_3D_SCENES", "4")),
+)
 
 
 @asynccontextmanager
 async def _lifespan(_app):
+    # The 3D check draws a test frame (once per process). Do it on the game
+    # thread: every other thread that draws holds on to its own GL memory.
+    await registry.run(available_play_modes)
     yield
     registry.close_all()
 
@@ -124,7 +132,7 @@ def _get(game_id: str):
 
 
 async def _run(entry, fn, *args):
-    """Run ``fn`` on the game's own thread (see demo/api/registry.py)."""
+    """Run ``fn`` on the game thread (see demo/api/registry.py)."""
     try:
         return await entry.run(fn, *args)
     except GameClosed:
