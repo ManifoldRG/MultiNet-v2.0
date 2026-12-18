@@ -11,6 +11,7 @@ import contextlib
 import dataclasses
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -138,8 +139,8 @@ def committed_usd(state: dict[str, Any]) -> float:
 
 
 def _check_budget_models(run_config: dict[str, Any], total_cap_usd: float) -> None:
-    if not total_cap_usd > 0:
-        raise ValueError(f"total_cap_usd must be positive; got {total_cap_usd!r}")
+    if not math.isfinite(total_cap_usd) or total_cap_usd <= 0:
+        raise ValueError(f"total_cap_usd must be positive and finite; got {total_cap_usd!r}")
     for name, cfg in run_config["models"].items():
         provider = str(cfg.get("provider") or "").lower()
         if provider not in _BUDGET_PROVIDERS:
@@ -353,12 +354,21 @@ def _reset_state_for_rerun(
     return merged
 
 
+def _check_cap_change(state: dict[str, Any], cap: float) -> None:
+    if not math.isfinite(cap) or cap <= 0:
+        raise ValueError(f"total cap must be positive and finite; got {cap!r}")
+    committed = committed_usd(state)
+    if committed > cap + 1e-9:  # same tolerance as assignment
+        raise ValueError(f"Cannot lower the cap to ${cap:.2f} with ${committed:.2f} already committed.")
+
+
 def _keep_state_for_budget(existing_state: dict[str, Any], fresh_state: dict[str, Any]) -> dict[str, Any]:
     """Same budgeted job prepared again: every known unit keeps its state (a died
     or in-flight unit is paid work and is never handed out again by a prepare);
     only units new to the plan are added, pending. The total cap comes from this
     prepare; the assign deadline stays the first one (the VMs' run-duration floor
     did not move, so a later prepare must not push the last start out)."""
+    _check_cap_change(existing_state, fresh_state["budget"]["total_cap_usd"])
     merged = dict(existing_state)
     merged["units"] = {
         uid: existing_state["units"].get(uid, fresh_unit) for uid, fresh_unit in fresh_state["units"].items()
@@ -1269,8 +1279,7 @@ class CoordinatorStore:
             budget = state.get("budget")
             if budget is None:
                 raise ValueError("This job has no budget (prepare it with --total-cap-usd).")
-            if not float(total_cap_usd) > 0:
-                raise ValueError(f"total cap must be positive; got {total_cap_usd!r}")
+            _check_cap_change(state, float(total_cap_usd))
             budget.setdefault("events", []).append(
                 {"at": _iso(), "event": "total_cap", "from": budget["total_cap_usd"], "to": float(total_cap_usd)}
             )

@@ -37,7 +37,8 @@ Worst case of the whole run (every episode at its cap): **$10,260**.
 2. `R3_TOTAL_CAP_USD` caps the whole run. The operator-side ledger
    (`.runs/r3-full/ledger.json`) gives each stage its share; the coordinator
    hands out an episode only while its full cap fits under the stage's share,
-   counting episodes in flight at their full cap.
+   counting episodes in flight at their full cap. The coordinator refuses
+   a new limit below the amount already committed.
 3. A worker confirms with the coordinator before every paid call. No answer,
    or PAUSE: it waits and spends nothing.
 4. A died, stale, capped or errored episode keeps its recorded spend and is

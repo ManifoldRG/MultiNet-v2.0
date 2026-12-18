@@ -652,3 +652,18 @@ def test_the_assign_deadline_is_absolute_and_a_second_prepare_does_not_move_it(t
 
     late, _ = prepare(tmp_path, scored, models, total_cap=100, root="late", assign_deadline_epoch=time.time() - 1)
     assert late.assign("w", {"model_group": "fable"})["hold"] == "assign window closed"
+
+
+def test_stage_cap_cannot_release_inflight_money(tmp_path, scored):
+    store, _ = prepare(tmp_path, scored, {"fable": fable(spend_cap_usd=10)}, total_cap=10)
+    store.assign("w", CAPS)
+    with pytest.raises(ValueError, match="already committed"):
+        store.set_total_cap(2)
+    for invalid in (float("inf"), float("nan"), 0, -1):
+        with pytest.raises(ValueError, match="positive"):
+            store.set_total_cap(invalid)
+    report = store.budget_report()["budget"]
+    assert report["total_cap_usd"] == report["committed_usd"] == 10
+    store.set_total_cap(12)
+    store.set_total_cap(10)
+    assert store.budget_report()["budget"]["total_cap_usd"] == 10
