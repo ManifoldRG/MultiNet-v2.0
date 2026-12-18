@@ -175,7 +175,7 @@ def test_process_scope_is_unchanged_one_ledger_for_the_worker(tmp_path, scored, 
 def test_total_cap_holds_across_two_workers(tmp_path, scored, transport):
     # 4 episodes capped at $3.50 each under a $7 total: two may be in flight (2 x 3.50),
     # each ends at $3.00, and the $1.00 left cannot cover a third episode's cap.
-    store, _ = prepare(tmp_path, scored, {"fable": fable(), "astra": astra()}, total_cap=7.0)
+    store, plan = prepare(tmp_path, scored, {"fable": fable(), "astra": astra()}, total_cap=7.0)
     threads = [threading.Thread(target=work, args=(store, tmp_path, f"w{i}", group, 2))
                for i, group in enumerate(["fable", "astra"])]
     for t in threads:
@@ -188,11 +188,15 @@ def test_total_cap_holds_across_two_workers(tmp_path, scored, transport):
     budget = store.status()["budget"]
     assert budget["reported_spend_usd"] == 6.0 and budget["committed_usd"] == 6.0
     assert all(row["committed_usd"] <= 7.0 for row in spend_rows(store))  # never passed, at any moment
-    held = store.assign("late", {"model_group": "fable", "worker_concurrency": 1})
+    # Either worker can claim both initial slots. Probe a group with work left.
+    pending = {row["unit_id"] for row in rows if row["status"] == "pending"}
+    group = next(unit["model_group"] for unit in plan["units"] if unit["unit_id"] in pending)
+    caps = {"model_group": group, "worker_concurrency": 1}
+    held = store.assign("late", caps)
     assert held["unit"] is None and "total cap" in held["hold"]
     # The operator raises the total: the next episode fits and is handed out.
     store.set_total_cap(10.0)
-    assert store.assign("late", {"model_group": "fable", "worker_concurrency": 1})["unit"] is not None
+    assert store.assign("late", caps)["unit"] is not None
 
 
 def test_budgeted_prepare_needs_a_per_episode_cap_on_every_model(tmp_path, scored, transport):
