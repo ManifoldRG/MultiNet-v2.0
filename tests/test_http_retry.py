@@ -175,3 +175,13 @@ def test_kimi_agent_retries_transient_then_succeeds(monkeypatch):
     agent = kimi_mod.KimiK26Agent(api_key="test-key")
     assert agent([{"role": "user", "content": "hi"}]) == "OK"
     assert opener.calls == 3
+
+
+@pytest.mark.parametrize("code", [520, 521, 522, 523, 524])
+def test_proxy_errors_are_retried_and_a_lost_reply_is_reserved_for(code):
+    """One HTTP 520 from OpenAI ended the first GCP episode at step 18 (2026-12-16)."""
+    from interface.agents.http_retry import lost_after_send
+
+    assert is_retryable_error(_http_error(code))
+    assert lost_after_send(_http_error(code)) == (code in (520, 522, 524))
+    assert call_with_retry(_Flaky([_http_error(code)], result="ok"), sleep=lambda _: None) == "ok"

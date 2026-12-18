@@ -347,6 +347,9 @@ class CustomMiniGridEnv(MiniGridEnv):
         self.phase_tiles: list[tuple[PhasedTile, int, int, int]] = []
         self.rule_tick = 0
         self.sealed_cells: frozenset[tuple[int, int]] = frozenset()
+        # What a vanished-floor wall or a dropped key is drawn over: put back when it goes.
+        self._under_sealed: dict[tuple[int, int], Any] = {}
+        self._under_key: dict[tuple[int, int], Any] = {}
         self.vanish_at: frozenset[tuple[int, int, int]] = frozenset()
         self.door_timers: frozenset[tuple[str, int]] = frozenset()
         self.switch_timers: frozenset[tuple[str, int]] = frozenset()
@@ -392,6 +395,8 @@ class CustomMiniGridEnv(MiniGridEnv):
         self.collected_keys.clear()
         self.freeze_remaining = 0
         self.rotators = []
+        self._under_sealed = {}
+        self._under_key = {}
 
         # If we have a task spec, it will be populated after _gen_grid by the parser
         # For now, set basic start/goal if provided
@@ -494,6 +499,7 @@ class CustomMiniGridEnv(MiniGridEnv):
 
     def place_phased_cell(self, x: int, y: int, open_steps: int, closed_steps: int, offset: int):
         tile = PhasedTile()
+        tile.closed = offset % (open_steps + closed_steps) >= open_steps  # the first frame shows tick 0
         self.phase_tiles.append((tile, open_steps, closed_steps, offset))
         self.put_obj(tile, x, y)
 
@@ -715,9 +721,16 @@ class CustomMiniGridEnv(MiniGridEnv):
         self.switch_timers = state.switch_timers
         self.shut_doors = state.shut_doors
         self.shut_switches = state.shut_switches
+        for x in range(self.width):
+            for y in range(self.height):
+                if isinstance(self.grid.get(x, y), Key):
+                    self.grid.set(x, y, self._under_key.pop((x, y), None))
+        for pos in [p for p in self._under_sealed if p not in state.sealed]:
+            self.grid.set(*pos, self._under_sealed.pop(pos))  # a death tile restored the floor
         for x, y in state.sealed:
             cell = self.grid.get(x, y)
             if cell is None or isinstance(cell, Floor):
+                self._under_sealed[(x, y)] = cell
                 self.grid.set(x, y, Wall())
         for tile, open_steps, closed_steps, offset in self.phase_tiles:
             tile.closed = (state.tick + offset) % (open_steps + closed_steps) >= open_steps
@@ -736,17 +749,14 @@ class CustomMiniGridEnv(MiniGridEnv):
                 cell.is_open = is_open
                 cell.is_locked = not is_open
 
-        for x in range(self.width):
-            for y in range(self.height):
-                cell = self.grid.get(x, y)
-                if isinstance(cell, Key):
-                    self.grid.set(x, y, None)
-
         self.carrying = None
         for key_id, x, y in state.key_positions:
             obj = self.key_objects.get(key_id)
             if obj is None:
                 continue
+            under = self.grid.get(x, y)
+            if under is not None and not isinstance(under, Key):
+                self._under_key[(x, y)] = under
             self.grid.set(x, y, obj)
             if hasattr(obj, "cur_pos"):
                 obj.cur_pos = (x, y)

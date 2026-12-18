@@ -28,9 +28,9 @@ import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Tuple
 
-from interface.agents.http_retry import call_with_retry, may_have_billed
+from interface.agents.http_retry import call_with_retry, lost_after_send
 from interface.agents.reply import Reply, detect_token_truncated
 from interface.telemetry import normalize_token_usage
 
@@ -52,6 +52,8 @@ OPENAI_PRICES: Dict[str, Dict[str, Tuple[float, float, float]]] = {
     "gpt-6-astra": {"default": (10.00, 1.00, 50.00), "flex": (5.00, 0.50, 25.00)},
     # GPT-6.2 Astra has no Flex tier (pricing page, 2026-11-28).
     "gpt-6.2-astra": {"default": (8.00, 0.40, 40.00)},
+    # GPT-6.3 Astra: same rates as 6.2, no Flex tier (pricing page, 2026-12-15).
+    "gpt-6.3-astra": {"default": (8.00, 0.40, 40.00)},
     # gpt-6-sol / gpt-6-luna: same pricing page, fetched 2026-09-26.
     "gpt-6-sol": {"default": (2.00, 0.20, 10.00), "flex": (1.00, 0.10, 5.00)},
     "gpt-6-luna": {"default": (0.10, 0.01, 0.50), "flex": (0.05, 0.005, 0.25)},
@@ -65,9 +67,10 @@ LONG_CONTEXT_INPUT_TOKENS = 272_000
 OPENAI_LONG_CONTEXT_PRICES: Dict[str, Dict[str, Tuple[float, float, float]]] = {
     "gpt-6-astra": {"default": (20.00, 2.00, 75.00), "flex": (10.00, 1.00, 37.50)},
     "gpt-6.2-astra": {"default": (16.00, 0.80, 60.00)},
+    "gpt-6.3-astra": {"default": (16.00, 0.80, 60.00)},
 }
 # Models whose pricing page lists no Flex tier: service_tier="flex" fails closed.
-NO_FLEX = frozenset({"gpt-6.2-astra"})
+NO_FLEX = frozenset({"gpt-6.2-astra", "gpt-6.3-astra"})
 
 _RATE_LIMIT_HEADERS = (
     "x-ratelimit-limit-requests",
@@ -142,6 +145,12 @@ SPEND = _SpendLedger()
 
 class OpenAISpendCapReached(RuntimeError):
     """Raised before a request once the process-wide spend cap is reached."""
+
+
+class OpenAISpendCapReachedWhileRetrying(OpenAISpendCapReached):
+    """Retrying stopped because the holds for lost attempts (each may be billed)
+    plus one more attempt would pass the cap. Unlike the plain cap stop this is a
+    transport failure: the holds stay on the ledger and the stop is not routine."""
 
 
 def _as_parts(content: object) -> List[object]:
@@ -326,6 +335,23 @@ class OpenAIAgent:
     last_thinking: Optional[str] = field(default=None, init=False)
     last_rate_limits: Dict[str, str] = field(default_factory=dict, init=False)
     _last_input_tokens: int = field(default=0, init=False)
+    # None: the process-wide ledger (SPEND). use_private_ledger() gives this agent
+    # its own, so spend_cap_usd caps one agent (one episode on a fleet worker, which
+    # builds an agent per unit) instead of the whole process.
+    _private_spend: Optional[_SpendLedger] = field(default=None, init=False, repr=False)
+    before_retry: Optional[Callable[[], None]] = field(default=None, init=False, repr=False)
+
+    def use_private_ledger(self) -> None:
+        self._private_spend = _SpendLedger()
+
+    @property
+    def _spend(self) -> _SpendLedger:
+        return self._private_spend if self._private_spend is not None else SPEND
+
+    @property
+    def spend_usd(self) -> float:
+        """Spend counted against spend_cap_usd so far (0 when no cap is set)."""
+        return self._spend.usd
 
     def __post_init__(self) -> None:
         key = (self.api_key or os.environ.get("OPENAI_API_KEY") or "").strip()
@@ -391,7 +417,10 @@ class OpenAIAgent:
                 raise
 
         try:
-            return call_with_retry(_do_request, max_attempts=self.config.max_attempts, on_retry=on_retry)
+            return call_with_retry(
+                _do_request, max_attempts=self.config.max_attempts, on_retry=on_retry,
+                before_retry=self.before_retry,
+            )
         except urllib.error.HTTPError as exc:
             detail = getattr(exc, "detail", "")
             raise RuntimeError(f"OpenAI API HTTP {exc.code}: {detail}") from exc
@@ -405,18 +434,32 @@ class OpenAIAgent:
     def generate(self, messages: List[dict]) -> Reply:
         cap = self.config.spend_cap_usd
         reserve = self.worst_next_call_usd() if cap is not None else 0.0
-        if cap is not None and SPEND.usd + reserve > cap:
+        if cap is not None and self._spend.usd + reserve > cap:
             raise OpenAISpendCapReached(
-                f"OpenAI spend cap ${cap:.2f} reached: running total ${SPEND.usd:.2f} plus the worst case "
+                f"OpenAI spend cap ${cap:.2f} reached: running total ${self._spend.usd:.2f} plus the worst case "
                 f"of the next call ${reserve:.2f} would pass it; refusing request."
             )
         retries: List[str] = []
+        held, lost = [0.0], [0]
 
         def _on_retry(exc: BaseException, attempt: int) -> None:
             retries.append(type(exc).__name__)
-            # The lost attempt may still be billed: hold a worst-case call for it.
-            if cap is not None and may_have_billed(exc):
-                SPEND.add(reserve)
+            # Not streamed: a reply lost after the request was sent was probably
+            # generated and billed. Hold a worst-case call for it while this call
+            # is open and stop retrying once the holds plus the retry would pass
+            # the cap. When the call returns each hold becomes an estimate equal
+            # to the call's real cost. A failure before the request left holds nothing.
+            if not lost_after_send(exc):
+                return
+            lost[0] += 1
+            if cap is not None:
+                self._spend.add(reserve)
+                held[0] += reserve
+                if self._spend.usd + reserve > cap:
+                    raise OpenAISpendCapReachedWhileRetrying(
+                        f"OpenAI spend cap ${cap:.2f} reached while retrying: ${self._spend.usd:.2f} is held "
+                        f"(including {attempt} lost attempt(s) that may be billed); refusing another attempt."
+                    ) from exc
 
         body = _build_body(
             _to_openai_messages(
@@ -444,8 +487,14 @@ class OpenAIAgent:
             )
         reply.meta = meta or None
         self._last_input_tokens = int((reply.usage or {}).get("input_tokens") or 0) or self._last_input_tokens
+        if held[0]:
+            self._spend.add(-held[0])
         if self._prices is not None:
-            SPEND.add(usage_cost_usd(reply.usage, self._prices, self._long_prices))
+            usd = usage_cost_usd(reply.usage, self._prices, self._long_prices)
+            self._spend.add(usd * (1 + lost[0]))
+            if lost[0]:  # an estimate, not a measured amount: marked for reconciliation
+                reply.meta = {**(reply.meta or {}), "lost_attempts": lost[0],
+                              "estimated_lost_usd": round(usd * lost[0], 5)}
         return reply
 
     def __call__(self, messages: List[dict]) -> str:

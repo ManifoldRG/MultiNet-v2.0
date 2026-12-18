@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import re
 import tempfile
 from pathlib import Path
@@ -456,6 +457,10 @@ def score_tasks(
     return static_by_task
 
 
+def _observed_max(static_by_task: dict[str, dict[str, Any]]) -> float:
+    return max((float(s.get("static_score", 0.0)) for s in static_by_task.values()), default=0.0)
+
+
 def _score_suite(
     rows: list[dict[str, Any]],
     manifest_path: Path,
@@ -463,10 +468,11 @@ def _score_suite(
     config: ScorerConfig,
     force: bool,
     difficulty_max_static_score: Optional[float] = None,
+    *,
+    write_summary: bool = True,
 ) -> tuple[dict[str, dict[str, Any]], float]:
     static_by_task = score_tasks(rows, manifest_path, artifacts_root, config, force=force)
-    scores = [float(s.get("static_score", 0.0)) for s in static_by_task.values()]
-    observed_max = max(scores) if scores else 0.0
+    observed_max = _observed_max(static_by_task)
     difficulty_max = (
         float(difficulty_max_static_score)
         if difficulty_max_static_score is not None
@@ -484,16 +490,23 @@ def _score_suite(
             "difficulty_max_static_score must be at least the largest selected task "
             f"static score ({observed_max})."
         )
+    if write_summary:
+        _write_suite_summary(artifacts_root, static_by_task, difficulty_max)
+    return static_by_task, difficulty_max
+
+
+def _write_suite_summary(
+    artifacts_root: Path, static_by_task: dict[str, dict[str, Any]], difficulty_max: float,
+) -> None:
     suite_path = artifacts_root / "tasks" / "_suite.json"
     _write_json_atomic(
         suite_path,
         {
             "difficulty_max_static_score": difficulty_max,
-            "observed_max_static_score": observed_max,
+            "observed_max_static_score": _observed_max(static_by_task),
             "tasks": {t: s.get("static_score") for t, s in static_by_task.items()},
         },
     )
-    return static_by_task, difficulty_max
 
 
 # --------------------------------------------------------------------------- #
@@ -741,9 +754,15 @@ def _run_one_unit(
     phase: Optional[dict[str, Any]] = None,
     render: Optional["RenderSettings"] = None,
     force: bool = False,
+    recover_from: Optional[Path] = None,
 ) -> Optional[tuple[dict[str, Any], Optional[float]]]:
-    """Run Stage 3/4 for exactly one task/model/seed/prompt variant."""
-    from pipeline.run_stage3 import run_episode
+    """Run Stage 3/4 for exactly one task/model/seed/prompt variant.
+
+    The episode is checkpointed before every model call to
+    ``episode_checkpoint_path(run_dir)``. ``recover_from`` names such a file left
+    by a killed run: the episode directory is then written from it, without
+    calling the model."""
+    from pipeline.run_stage3 import recover_episode, run_episode
 
     task_id = row["task_id"]
     scored_static = static_by_task[task_id]
@@ -780,6 +799,19 @@ def _run_one_unit(
         sidecar = _load_json_object_if_valid(prep.sidecar_path)
         if sidecar is not None and sidecar.get("inputs_hash") == prep.expected_hash:
             episode = _load_json_object_if_valid(prep.episode_path)
+            stopped = episode_metrics.infra_stop_kind((episode or {}).get("end_reason"))
+            if stopped:
+                # Never spent on twice without being asked: the stored episode is
+                # kept and its row is flagged, not counted as a model failure.
+                guidance = "Continue with scripts/resume_from_archive.py or explicitly rerun."
+                if stopped == "harness_error" and episode.get("resume_at_query_boundary") is not True:
+                    guidance = "Recover the last checkpoint if available or explicitly rerun."
+                print(
+                    f"NOT re-running {task_id} model {model_name} seed {seed}: its stored episode was stopped "
+                    f"by the harness ({stopped}: {str(episode.get('end_reason'))[:120]}). The row is flagged "
+                    f"infra_stop. {guidance}",
+                    flush=True,
+                )
 
     if episode is None:
         print(
@@ -787,12 +819,19 @@ def _run_one_unit(
             f"max_steps {prep.runtime_spec.max_steps}",
             flush=True,
         )
-        episode = run_episode(
+        episode_kwargs: dict[str, Any] = {"checkpoint_path": episode_checkpoint_path(prep.run_dir)}
+        run_or_recover = run_episode
+        if recover_from is not None:
+            run_or_recover = lambda source, cfg, _agent, seed_, out, **kw: recover_episode(  # noqa: E731
+                recover_from, source, cfg, seed_, out, **kw)
+            episode_kwargs = {}
+        episode = run_or_recover(
             prep.source,
             prep.experiment_config,
             agent,
             seed,
             prep.run_dir,
+            **episode_kwargs,
             max_steps=prep.runtime_spec.max_steps,
             provenance={
                 **_phase_episode_provenance(phase, model_config),
@@ -805,6 +844,13 @@ def _run_one_unit(
         prep.write_run_inputs(extras={"phase": phase} if phase else None)
 
     return prep.score_episode(episode)
+
+
+def episode_checkpoint_path(run_dir: Path) -> Path:
+    """Where a running episode keeps its per-query checkpoint: beside its run
+    directory (which is rebuilt when the episode is flushed)."""
+    run_dir = Path(run_dir)
+    return run_dir.with_name(run_dir.name + ".checkpoint.json")
 
 
 def _write_aggregate(
@@ -1074,6 +1120,70 @@ def _agent_model_config(
     return agent_cfg
 
 
+_SPEND_CAP_SCOPES = ("process", "episode")
+
+
+def _with_spend_scope(agent: Any, model_cfg: dict[str, Any]) -> Any:
+    """``spend_cap_scope``: what one ``spend_cap_usd`` covers. "process" (default):
+    every agent in the process shares one ledger, so the cap is a per-process total
+    (a single-episode process, or a whole worker). "episode": this agent keeps its
+    own ledger; a fleet worker builds one agent per unit, so the cap is per episode
+    at any worker concurrency."""
+    scope = model_cfg.get("spend_cap_scope", "process")
+    if scope not in _SPEND_CAP_SCOPES:
+        raise ValueError(f"spend_cap_scope must be one of {_SPEND_CAP_SCOPES}; got {scope!r}")
+    if scope == "episode":
+        agent.use_private_ledger()
+    return agent
+
+
+# Model-entry keys that plan or schedule a run; agents never read them.
+_ORCHESTRATION_MODEL_KEYS = frozenset({
+    "provider", "model", "tasks", "runs", "group", "worker_count", "hardware_profile", "worker_tags",
+    "max_in_flight", "worker_role", "worker_concurrency", "spend_cap_scope",
+})
+# Keys _build_agent_from_spec reads per API provider. A key outside these is a typo
+# the builder would drop without a word (e.g. "resoning_effort").
+_AGENT_MODEL_KEYS = {
+    "claude": frozenset({
+        "temperature", "max_tokens", "timeout", "max_attempts", "enable_thinking", "enable_prompt_cache",
+        "cache_ttl", "batch_cache_ttl", "effort", "spend_cap_usd", "batch_deadline_s", "batch_cancel_grace_s",
+    }),
+    "openai": frozenset({
+        "temperature", "max_tokens", "timeout", "max_attempts", "enable_prompt_cache", "spend_cap_usd",
+        "reasoning_effort", "service_tier", "image_detail", "base_url",
+    }),
+}
+_PROVIDER_KEY_ENV = {"claude": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
+
+
+def check_agent_construction(run_config: dict[str, Any]) -> None:
+    """Build every Claude/OpenAI model's agent as a worker would, without a network
+    call, so an entry the agent refuses (Flex on a model without it, a spend cap on
+    an unpriced model, an unknown key) fails where the run is prepared, not on a VM
+    after it was created. A missing API key is replaced by a placeholder for the
+    construction only: this checks the entry, not the credential."""
+    exp_overlay = run_config.get("experiment_config") or {}
+    for name, model_cfg in (run_config.get("models") or {}).items():
+        provider = (model_cfg.get("provider") or "").lower()
+        if provider not in _AGENT_MODEL_KEYS:
+            continue
+        unknown = sorted(set(model_cfg) - _ORCHESTRATION_MODEL_KEYS - _AGENT_MODEL_KEYS[provider])
+        if unknown:
+            raise ValueError(f"Model {name!r} ({provider}): unknown key(s) {unknown}; the agent would ignore them.")
+        env_name = _PROVIDER_KEY_ENV[provider]
+        had_key = bool((os.environ.get(env_name) or "").strip())
+        if not had_key:
+            os.environ[env_name] = "construction-check-placeholder"
+        try:
+            _build_agent_from_spec(name, _agent_model_config(model_cfg, exp_overlay))
+        except Exception as exc:
+            raise ValueError(f"Model {name!r} ({provider}) cannot be built: {exc}") from exc
+        finally:
+            if not had_key:
+                os.environ.pop(env_name, None)
+
+
 def _build_agent_from_spec(name: str, model_cfg: dict[str, Any]) -> tuple[Agent, str]:
     """Construct a live agent from a run-config model entry."""
     provider = (model_cfg.get("provider") or "").lower()
@@ -1109,7 +1219,7 @@ def _build_agent_from_spec(name: str, model_cfg: dict[str, Any]) -> tuple[Agent,
             cfg.batch_deadline_s = float(model_cfg["batch_deadline_s"])
         if "batch_cancel_grace_s" in model_cfg:
             cfg.batch_cancel_grace_s = float(model_cfg["batch_cancel_grace_s"])
-        return ClaudeAnthropicAgent(config=cfg), model or cfg.model
+        return _with_spend_scope(ClaudeAnthropicAgent(config=cfg), model_cfg), model or cfg.model
     if provider == "kimi":
         from interface.agents import KimiK26Agent, KimiK26Config
 
@@ -1221,7 +1331,7 @@ def _build_agent_from_spec(name: str, model_cfg: dict[str, Any]) -> tuple[Agent,
         for key in ("reasoning_effort", "service_tier", "image_detail", "base_url"):
             if key in model_cfg:
                 setattr(cfg, key, model_cfg[key])
-        return OpenAIAgent(config=cfg), model or cfg.model
+        return _with_spend_scope(OpenAIAgent(config=cfg), model_cfg), model or cfg.model
     raise ValueError(
         f"Model {name!r}: unknown provider {provider!r} "
         "(expected 'claude', 'kimi', 'openai', 'qwen', or 'qwen_vllm')."
@@ -1257,6 +1367,7 @@ def main(argv: Optional[list[str]] = None) -> None:
             "lockstep-worker",
             "coordinator-run-api-client",
             "coordinator-finalize",
+            "coordinator-budget",
         ],
         help="Run one distributed pipeline role instead of the single-process pipeline.",
     )
@@ -1286,6 +1397,32 @@ def main(argv: Optional[list[str]] = None) -> None:
         action="store_true",
         help="Finalize reports from received units even when some work is missing.",
     )
+    # Budgeted jobs (see "Budgeted jobs" in scripts/distributed_run_pipeline.py).
+    parser.add_argument(
+        "--total-cap-usd", type=float, default=None,
+        help="coordinator-prepare: run-level spend cap; turns on budget mode. "
+             "coordinator-budget --budget-action set-total-cap: the new cap.",
+    )
+    parser.add_argument(
+        "--assign-window-seconds", type=float, default=None,
+        help="coordinator-prepare (budget mode): hand out no unit later than this after prepare, "
+             "so none is still in flight when the VMs' run-duration floor stops them.",
+    )
+    parser.add_argument(
+        "--assign-deadline-epoch", type=float, default=None,
+        help="coordinator-prepare (budgeted): no unit is handed out after this Unix time. Wins over "
+             "--assign-window-seconds; preparing the same job again never moves it.",
+    )
+    parser.add_argument(
+        "--require-prescored", action="store_true",
+        help="coordinator-prepare: fail instead of static-scoring a task with no current bundle.",
+    )
+    parser.add_argument(
+        "--budget-action", choices=["show", "pause", "resume", "requeue", "close", "seal", "set-total-cap", "recover"], default="show",
+        help="coordinator-budget: what to do (requeue and recover need --unit-id). recover writes the episode "
+             "of a killed unit from the checkpoint its worker last shipped, without calling the model.",
+    )
+    parser.add_argument("--unit-id", help="coordinator-budget --budget-action requeue: the unit to hand out again.")
     # Single-model fallback (when --run-config is not supplied):
     parser.add_argument("--experiment", choices=["test1", "test2", "test3", "r1", "all"], default="all")
     parser.add_argument(

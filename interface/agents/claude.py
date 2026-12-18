@@ -10,10 +10,10 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from interface.agents.anthropic_batch import run_message_batch
-from interface.agents.http_retry import call_with_retry, may_have_billed
+from interface.agents.http_retry import call_with_retry, lost_after_send
 from interface.agents.reply import Reply, detect_token_truncated
 from interface.agents.runner_messages import (
     ContentPart,
@@ -274,6 +274,7 @@ def _post_messages(
     enable_thinking: bool = False,
     effort: Optional[str] = None,
     on_retry=None,
+    before_retry=None,
 ) -> Reply:
     body = _build_request_body(
         model=model,
@@ -314,7 +315,10 @@ def _post_messages(
             on_retry(exc, attempt)
 
     try:
-        payload = call_with_retry(_do_request, max_attempts=max_attempts, on_retry=_retried)
+        payload = call_with_retry(
+            _do_request, max_attempts=max_attempts, on_retry=_retried,
+            before_retry=before_retry,
+        )
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode(errors="replace")
         raise RuntimeError(f"Anthropic API HTTP {exc.code}: {detail}") from exc
@@ -428,6 +432,12 @@ class ClaudeSpendCapReached(RuntimeError):
     """Raised before a request once the process-wide Claude spend cap is reached."""
 
 
+class ClaudeSpendCapReachedWhileRetrying(ClaudeSpendCapReached):
+    """Retrying stopped because the holds for lost attempts (each may be billed)
+    plus one more attempt would pass the cap. Unlike the plain cap stop this is a
+    transport failure: the holds stay on the ledger and the stop is not routine."""
+
+
 @dataclass
 class ClaudeAnthropicConfig:
     model: str = DEFAULT_CLAUDE_MODEL
@@ -471,6 +481,23 @@ class ClaudeAnthropicAgent:
     _last_input_tokens: int = field(default=0, init=False)
     _calls: int = field(default=0, init=False)
     _own_usd: float = field(default=0.0, init=False)
+    # None: the process-wide ledger (CLAUDE_SPEND). use_private_ledger() gives this
+    # agent its own, so spend_cap_usd caps one agent (one episode on a fleet worker,
+    # which builds an agent per unit) instead of the whole process.
+    _private_spend: Optional[_ClaudeSpend] = field(default=None, init=False, repr=False)
+    before_retry: Optional[Callable[[], None]] = field(default=None, init=False, repr=False)
+
+    def use_private_ledger(self) -> None:
+        self._private_spend = _ClaudeSpend()
+
+    @property
+    def _spend(self) -> _ClaudeSpend:
+        return self._private_spend if self._private_spend is not None else CLAUDE_SPEND
+
+    @property
+    def spend_usd(self) -> float:
+        """Spend counted against spend_cap_usd so far (0 when no cap is set)."""
+        return self._spend.usd
 
     def __post_init__(self) -> None:
         self.config.spend_log_path = self.config.spend_log_path or os.environ.get("MULTINET_SPEND_LOG") or None
@@ -524,13 +551,18 @@ class ClaudeAnthropicAgent:
             time.sleep(poll_s)
         logger.warning("Claude agent resumed (%s removed)", pause)
 
-    def _log_call(self, usage: Dict[str, int], usd: float, reserved: float, latency: float, reply: Reply) -> None:
+    def _log_call(self, usage: Dict[str, int], usd: float, reserved: float, latency: float, reply: Reply,
+                  lost_attempts: int = 0, estimated_lost_usd: float = 0.0) -> None:
         path = self.config.spend_log_path
         if not path:
             return
         row = {"t": round(time.time(), 1), "call": self._calls, "usd": round(usd, 5),
-               "own_usd": round(self._own_usd, 4), "ledger_usd": round(CLAUDE_SPEND.usd, 4),
-               "reserved_for_retries_usd": round(reserved, 4), "input_tokens": usage.get("input_tokens"),
+               "own_usd": round(self._own_usd, 4), "ledger_usd": round(self._spend.usd, 4),
+               "reserved_for_retries_usd": round(reserved, 4),
+               # usd is this call's measured cost; estimated_lost_usd is what the lost attempts
+               # are charged at (lost_attempts x usd) and is NOT a measured amount.
+               "lost_attempts": lost_attempts, "estimated_lost_usd": round(estimated_lost_usd, 5),
+               "input_tokens": usage.get("input_tokens"),
                "cache_read": usage.get("cache_read_input_tokens"), "cache_write": usage.get("cache_creation_input_tokens"),
                "output_tokens": usage.get("output_tokens"), "latency_s": round(latency, 1),
                "http_retries": (reply.meta or {}).get("http_retries", []), "stop_reason": reply.stop_reason}
@@ -541,19 +573,33 @@ class ClaudeAnthropicAgent:
         self._wait_while_paused()
         cap = self.config.spend_cap_usd
         reserve = self.worst_next_call_usd() if cap is not None else 0.0
-        if cap is not None and CLAUDE_SPEND.usd + reserve > cap:
+        if cap is not None and self._spend.usd + reserve > cap:
             raise ClaudeSpendCapReached(
-                f"Claude spend cap ${cap:.2f} reached: running total ${CLAUDE_SPEND.usd:.2f} plus the "
+                f"Claude spend cap ${cap:.2f} reached: running total ${self._spend.usd:.2f} plus the "
                 f"worst case of the next call ${reserve:.2f} would pass it; refusing request."
             )
 
-        reserved = [0.0]
+        reserved, lost = [0.0], [0]
 
         def _on_retry(exc: BaseException, attempt: int) -> None:
-            # The lost attempt may still be billed: hold a worst-case call for it.
-            if cap is not None and may_have_billed(exc):
-                CLAUDE_SPEND.add(reserve)
+            # The request is not streamed, so a reply lost after it was sent was
+            # probably generated and billed. Hold a worst-case call for it while
+            # this call is open, and stop retrying once the holds plus the retry
+            # itself would pass the cap. When the call returns, each hold becomes
+            # an estimate equal to the call's real cost (the same request); if it
+            # never returns, the holds stay. A failure before the request left
+            # (connection refused, no route, DNS) holds and costs nothing.
+            if not lost_after_send(exc):
+                return
+            lost[0] += 1
+            if cap is not None:
+                self._spend.add(reserve)
                 reserved[0] += reserve
+                if self._spend.usd + reserve > cap:
+                    raise ClaudeSpendCapReachedWhileRetrying(
+                        f"Claude spend cap ${cap:.2f} reached while retrying: ${self._spend.usd:.2f} is held "
+                        f"(including {attempt} lost attempt(s) that may be billed); refusing another attempt."
+                    ) from exc
 
         t0 = time.time()
         system, turns = self._prepared(messages, ttl=self.config.cache_ttl)
@@ -569,15 +615,20 @@ class ClaudeAnthropicAgent:
             enable_thinking=self.config.enable_thinking,
             effort=self.config.effort,
             on_retry=_on_retry,
+            before_retry=self.before_retry,
         )
         usage = getattr(reply, "usage", None) or {}
         self._last_input_tokens = int(usage.get("input_tokens") or 0) or self._last_input_tokens
         usd = claude_usage_usd(self.config.model, usage) if self.config.model in CLAUDE_PRICES else 0.0
         self._calls += 1
-        self._own_usd += usd + reserved[0]
+        estimated = usd * lost[0]
+        self._own_usd += usd + estimated
         if cap is not None:
-            CLAUDE_SPEND.add(usd)
-        self._log_call(usage, usd, reserved[0], time.time() - t0, reply)
+            self._spend.add(usd + estimated - reserved[0])
+        if lost[0]:
+            # Not on the invoice as such: an estimate, marked so the ledger can be reconciled.
+            reply.meta = {**(reply.meta or {}), "lost_attempts": lost[0], "estimated_lost_usd": round(estimated, 5)}
+        self._log_call(usage, usd, reserved[0], time.time() - t0, reply, lost[0], estimated)
         return reply
 
     def _prepared(

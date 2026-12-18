@@ -72,6 +72,7 @@ def run_episode(
     max_steps: int | None = None,
     provenance: Optional[dict[str, Any]] = None,
     render: RenderSettings | None = None,
+    checkpoint_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run one episode and flush ``episode.json`` into ``out_dir``.
 
@@ -82,9 +83,67 @@ def run_episode(
     ``phase_label``, ``max_tokens``, ``max_model_len``) stamped onto the runner
     result so ``flush_episode_log`` persists it on ``episode.json``. It is never
     part of any input hash.
+
+    With ``checkpoint_path`` the episode so far is written there before every
+    model call (stateless chat only: the checkpoint does not hold a chat), so a
+    killed process leaves every reply it paid for on disk; ``recover_episode``
+    turns that file into an episode directory. Keep the checkpoint if a harness
+    failure interrupted a move. A checkpoint left by an earlier killed attempt
+    is kept beside it under a ``.killed-<n>`` name, never overwritten.
     """
     runner = build_episode_runner(task_source, config, seed, max_steps=max_steps, render=render)
-    result = runner.run(agent, verbose=False, maze_path=str(task_source))
+    on_query = None
+    if checkpoint_path is not None and config.chat_history == "stateless":
+        from interface.episode_checkpoint import discard_checkpoint, parts_dir, save_checkpoint
+
+        checkpoint_path = Path(checkpoint_path)
+        if checkpoint_path.exists():
+            n = 1
+            while (kept := checkpoint_path.with_name(f"{checkpoint_path.name}.killed-{n}")).exists():
+                n += 1
+            checkpoint_path.rename(kept)
+            if parts_dir(checkpoint_path).exists():
+                parts_dir(checkpoint_path).rename(parts_dir(kept))
+        checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+        on_query = lambda stepper: save_checkpoint(checkpoint_path, stepper)  # noqa: E731
+    result = runner.run(agent, verbose=False, maze_path=str(task_source), on_query=on_query)
+    episode = _flush(result, out_dir, provenance)
+    interrupted_move = (str(episode.get("end_reason")).startswith("harness_error:")
+                        and episode.get("resume_at_query_boundary") is not True)
+    if on_query is not None and not interrupted_move:
+        discard_checkpoint(checkpoint_path)
+    return episode
+
+
+KILLED_END_REASON = "agent_error:ProcessKilled: recovered from the last checkpoint"
+
+
+def recover_episode(
+    checkpoint_path: str | Path,
+    task_source: str | Path,
+    config: ExperimentConfig,
+    seed: int,
+    out_dir: str | Path,
+    *,
+    max_steps: int | None = None,
+    provenance: Optional[dict[str, Any]] = None,
+    render: RenderSettings | None = None,
+) -> dict[str, Any]:
+    """Write the episode directory of a killed run from its checkpoint. No model
+    is called: the recorded actions are replayed through a fresh backend (which
+    checks every recorded state) and the transcript is flushed with an
+    ``agent_error:`` end reason, which ``scripts/resume_from_archive.py`` can
+    continue. The checkpoint itself is left in place."""
+    from interface.episode_checkpoint import resume_stepper
+
+    runner = build_episode_runner(task_source, config, seed, max_steps=max_steps, render=render)
+    stepper = resume_stepper(checkpoint_path, runner=runner, missing_parts_ok=True)
+    result = stepper.result()
+    result["end_reason"], result["success"] = KILLED_END_REASON, False
+    return _flush(result, out_dir, provenance)
+
+
+def _flush(result: dict[str, Any], out_dir: str | Path, provenance: Optional[dict[str, Any]]) -> dict[str, Any]:
     if provenance:
         for key, value in provenance.items():
             if value is not None:
