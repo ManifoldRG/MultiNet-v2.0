@@ -1976,7 +1976,19 @@ class _BudgetedAgent:
 
         inner, gate = self._inner, self._gate
         worst = getattr(inner, "worst_next_call_usd", None)
-        gate.confirm(self._spend(), float(worst()) if callable(worst) else 0.0)
+        settled = self._spend()
+        reserve = float(worst()) if callable(worst) else 0.0
+        gate.confirm(settled, reserve)
+
+        def confirm_retry() -> None:
+            # Keep temporary retry reservations separate from settled spend.
+            held = self._spend() - settled
+            gate.confirm(settled, held + reserve)
+
+        supports_retries = hasattr(inner, "before_retry")
+        if supports_retries:
+            previous = inner.before_retry
+            inner.before_retry = confirm_retry
         started = _now()
         try:
             if hasattr(inner, "generate"):
@@ -1990,6 +2002,9 @@ class _BudgetedAgent:
             if type(exc).__name__.endswith("SpendCapReached"):
                 gate.release()
             raise
+        finally:
+            if supports_retries:
+                inner.before_retry = previous
         gate.record(self._spend(), reply, _now() - started)
         return reply
 

@@ -104,13 +104,17 @@ def call_with_retry(
     sleep: Callable[[float], None] = time.sleep,
     rand: Callable[[], float] = random.random,
     on_retry: Optional[Callable[[BaseException, int], None]] = None,
+    before_retry: Optional[Callable[[], None]] = None,
 ) -> T:
     """Call ``do_request`` with up to ``max_attempts`` tries, sleeping with
     exponential backoff (or the server's Retry-After) between retryable failures.
     Re-raises the last exception once attempts are exhausted or it is not
     retryable. ``on_retry(exc, attempt)`` runs before each retry, so callers can
-    count retries and reserve spend for attempts that may have been billed."""
+    count retries and reserve spend for attempts that may have been billed.
+    ``before_retry`` runs after backoff, immediately before the next send."""
     for attempt in range(1, max_attempts + 1):
+        if attempt > 1 and before_retry is not None:
+            before_retry()
         try:
             return do_request()
         except Exception as exc:

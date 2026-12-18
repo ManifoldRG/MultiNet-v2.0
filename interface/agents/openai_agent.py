@@ -28,7 +28,7 @@ import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Tuple
 
 from interface.agents.http_retry import call_with_retry, lost_after_send
 from interface.agents.reply import Reply, detect_token_truncated
@@ -339,6 +339,7 @@ class OpenAIAgent:
     # its own, so spend_cap_usd caps one agent (one episode on a fleet worker, which
     # builds an agent per unit) instead of the whole process.
     _private_spend: Optional[_SpendLedger] = field(default=None, init=False, repr=False)
+    before_retry: Optional[Callable[[], None]] = field(default=None, init=False, repr=False)
 
     def use_private_ledger(self) -> None:
         self._private_spend = _SpendLedger()
@@ -416,7 +417,10 @@ class OpenAIAgent:
                 raise
 
         try:
-            return call_with_retry(_do_request, max_attempts=self.config.max_attempts, on_retry=on_retry)
+            return call_with_retry(
+                _do_request, max_attempts=self.config.max_attempts, on_retry=on_retry,
+                before_retry=self.before_retry,
+            )
         except urllib.error.HTTPError as exc:
             detail = getattr(exc, "detail", "")
             raise RuntimeError(f"OpenAI API HTTP {exc.code}: {detail}") from exc

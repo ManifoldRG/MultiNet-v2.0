@@ -10,7 +10,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from interface.agents.anthropic_batch import run_message_batch
 from interface.agents.http_retry import call_with_retry, lost_after_send
@@ -274,6 +274,7 @@ def _post_messages(
     enable_thinking: bool = False,
     effort: Optional[str] = None,
     on_retry=None,
+    before_retry=None,
 ) -> Reply:
     body = _build_request_body(
         model=model,
@@ -314,7 +315,10 @@ def _post_messages(
             on_retry(exc, attempt)
 
     try:
-        payload = call_with_retry(_do_request, max_attempts=max_attempts, on_retry=_retried)
+        payload = call_with_retry(
+            _do_request, max_attempts=max_attempts, on_retry=_retried,
+            before_retry=before_retry,
+        )
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode(errors="replace")
         raise RuntimeError(f"Anthropic API HTTP {exc.code}: {detail}") from exc
@@ -481,6 +485,7 @@ class ClaudeAnthropicAgent:
     # agent its own, so spend_cap_usd caps one agent (one episode on a fleet worker,
     # which builds an agent per unit) instead of the whole process.
     _private_spend: Optional[_ClaudeSpend] = field(default=None, init=False, repr=False)
+    before_retry: Optional[Callable[[], None]] = field(default=None, init=False, repr=False)
 
     def use_private_ledger(self) -> None:
         self._private_spend = _ClaudeSpend()
@@ -610,6 +615,7 @@ class ClaudeAnthropicAgent:
             enable_thinking=self.config.enable_thinking,
             effort=self.config.effort,
             on_retry=_on_retry,
+            before_retry=self.before_retry,
         )
         usage = getattr(reply, "usage", None) or {}
         self._last_input_tokens = int(usage.get("input_tokens") or 0) or self._last_input_tokens
