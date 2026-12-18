@@ -1,11 +1,10 @@
-"""Plan one stage of the R3 full run and keep the run's ledger (free, local).
+"""Plan one stage of the R3 full run and keep the run's ledger.
 
 The R3 full run is 18 mazes x 3 views x the default models in
 gridworld/fixtures/r3_full/models.json, run by the distributed coordinator as
 budgeted jobs (scripts/distributed_run_pipeline.py, "Budgeted jobs"). One launch
 is one STAGE: one view, any subset of models and mazes, one coordinator, its own
-RUN_ID. launch_r3_full.sh drives the VMs; this script does everything that
-needs no cloud:
+RUN_ID. Planning is local. Only a stage-cap change with --coordinator uses SSH.
 
     python -m scripts.r3_full_run plan --stage a1 --view nl --models astra63 \
         --mazes mix_all mix_commitment --total-cap-usd 5500 \
@@ -32,6 +31,8 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import math
+import shlex
 import shutil
 import subprocess
 import sys
@@ -525,14 +526,34 @@ def _ledger_action(a: argparse.Namespace, path: Path) -> int:
         return 0
     if a.action == "stage-cap":
         stage = ledger["stages"][a.run_id]
+        if stage["status"] != "launched":
+            raise SystemExit(f"{a.run_id} is {stage['status']}. Only a running stage can change caps.")
+        if not all(v is not None and math.isfinite(v) and v > 0 for v in (a.usd, a.total_cap_usd)):
+            raise SystemExit("Both caps must be finite and positive.")
         others = sum(stage_held_usd(s) for rid, s in ledger["stages"].items() if rid != a.run_id)
         if others + a.usd > a.total_cap_usd + 1e-9:
             raise SystemExit(f"stage cap ${a.usd:,.2f} + other stages ${others:,.2f} is above the run total cap "
                              f"${a.total_cap_usd:,.2f}")
-        if stage["status"] == "finalized":
-            raise SystemExit(f"{a.run_id} is finalized.")
-        stage["stage_cap_usd"] = float(a.usd)
-        save_ledger(path, ledger)
+        previous = stage_held_usd(stage)
+        if bool(a.coordinator) != bool(a.zone) or (a.usd < previous and not a.coordinator):
+            raise SystemExit("Use the launcher to confirm a cap decrease with the coordinator.")
+
+        # Keep the ledger locked through the remote update. An ambiguous SSH
+        # result must leave the larger amount reserved, in either direction.
+        if a.usd > previous:
+            stage["stage_cap_usd"] = a.usd
+            save_ledger(path, ledger)
+        if a.coordinator:
+            command = "cd ~/MultiNet-v2.0 && source .venv-multinet/bin/activate && " + shlex.join([
+                "python", "-m", "scripts.run_pipeline", "--distributed-role", "coordinator-budget",
+                "--artifacts-root", f"artifacts/{a.run_id}", "--budget-action", "set-total-cap",
+                "--total-cap-usd", str(a.usd),
+            ])
+            subprocess.run(["gcloud", "compute", "ssh", a.coordinator, "--zone", a.zone,
+                            "--command", command], check=True)
+        if a.usd < previous:
+            stage["stage_cap_usd"] = a.usd
+            save_ledger(path, ledger)
         return 0
     raise SystemExit(f"unknown ledger action {a.action}")
 
@@ -562,6 +583,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     q.add_argument("run_id", nargs="?")
     q.add_argument("usd", nargs="?", type=float)
     q.add_argument("--stage-json")
+    q.add_argument("--coordinator")
+    q.add_argument("--zone")
     q.add_argument("--report")
     q.add_argument("--total-cap-usd", type=float)
     q.add_argument("--ledger", default=str(DEFAULT_LEDGER))

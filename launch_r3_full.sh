@@ -223,11 +223,14 @@ cmd_recover() {  # RUN_ID UNIT_ID: write a killed episode from the checkpoint it
 cmd_set_total_cap() {
   [[ $# -eq 2 ]] || die "usage: set-total-cap RUN_ID USD"
   [[ -n "${R3_TOTAL_CAP_USD:-}" ]] || die "R3_TOTAL_CAP_USD is required (the run total the stage cap must fit under)"
-  if [[ "$DRY" != "1" ]]; then
-    "$PY" -m scripts.r3_full_run ledger stage-cap "$1" "$2" --total-cap-usd "$R3_TOTAL_CAP_USD" --ledger "$R3_LEDGER" \
-      || die "the ledger refused the new stage cap; the coordinator was not changed"
+  if [[ "$DRY" == "1" ]]; then
+    coord_budget "$1" --budget-action set-total-cap --total-cap-usd "$2"
+    return
   fi
-  coord_budget "$1" --budget-action set-total-cap --total-cap-usd "$2"
+  stage_manifest "$1"
+  "$PY" -m scripts.r3_full_run ledger stage-cap "$1" "$2" --total-cap-usd "$R3_TOTAL_CAP_USD" \
+    --ledger "$R3_LEDGER" --coordinator "$COORD" --zone "$ZONE" \
+    || die "cap update unconfirmed. Check the coordinator before releasing any funds."
 }
 
 cmd_finalize() {  # RUN_ID: aggregate on the coordinator, pull everything, close the ledger entry

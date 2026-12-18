@@ -622,3 +622,48 @@ def test_static_scoring_never_loads_the_live_env():
     done = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_failed_cap_change_keeps_the_old_reservation(tmp_path):
+    rid = "r3full-demo-nl"
+    ledger = tmp_path / "ledger.json"
+    stage = {"status": "launched", "episodes": ["nl:astra63:mix_all"], "stage_cap_usd": 10}
+    full.save_ledger(ledger, {"stages": {rid: stage}})
+    (tmp_path / rid).mkdir()
+    (tmp_path / rid / "manifest.json").write_text(json.dumps(
+        {"coordinator": {"name": "fake"}, "zone": "fake", "workers": []}))
+    fake = tmp_path / "gcloud"
+    fake.write_text("#!/bin/sh\nexit 1\n")
+    fake.chmod(0o755)
+    env = dict(os.environ, PATH=f"{tmp_path}:{os.environ['PATH']}", PY=sys.executable,
+               RUNS_DIR=str(tmp_path), R3_LEDGER=str(ledger), R3_TOTAL_CAP_USD="10")
+    result = subprocess.run(["bash", "launch_r3_full.sh", "set-total-cap", rid, "2"],
+                            cwd=REPO, env=env, stdin=subprocess.DEVNULL, timeout=20)
+    assert result.returncode != 0
+    assert full.stage_held_usd(full.load_ledger(ledger)["stages"][rid]) == 10
+
+
+@pytest.mark.parametrize(("target", "fails", "expected"), [(2, False, 2), (2, True, 10), (16, True, 16)])
+def test_cap_update_holds_the_larger_amount_during_ssh(tmp_path, monkeypatch, target, fails, expected):
+    ledger = tmp_path / "ledger.json"
+    stage = {"status": "launched", "stage_cap_usd": 10}
+    full.save_ledger(ledger, {"stages": {"demo": stage}})
+    seen = []
+
+    def fake_ssh(cmd, *, check):
+        assert cmd[:4] == ["gcloud", "compute", "ssh", "fake"] and check
+        assert "--budget-action set-total-cap" in cmd[-1]
+        seen.append(full.stage_held_usd(full.load_ledger(ledger)["stages"]["demo"]))
+        if fails:
+            raise subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(subprocess, "run", fake_ssh)
+    args = ["ledger", "stage-cap", "demo", str(target), "--ledger", str(ledger), "--total-cap-usd", "20",
+            "--coordinator", "fake", "--zone", "test"]
+    if fails:
+        with pytest.raises(subprocess.CalledProcessError):
+            full.main(args)
+    else:
+        assert full.main(args) == 0
+    assert seen == [max(10, target)]
+    assert full.stage_held_usd(full.load_ledger(ledger)["stages"]["demo"]) == expected

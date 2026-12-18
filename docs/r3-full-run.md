@@ -106,6 +106,12 @@ under a file lock and re-checks the run total and every episode. If a launch
 fails before its coordinator started (nothing was spent), free its entry with
 `./launch_r3_full.sh abandon RUN_ID`; otherwise finalize it.
 
+Use `./launch_r3_full.sh set-total-cap RUN_ID USD` to change a running
+stage's limit. The ledger reserves increases before contacting the coordinator
+and releases decreases only after confirmation. Other ledger updates wait
+during this call. If the connection fails, the larger reservation stays in
+place. Check `status RUN_ID` and retry the desired limit to reconcile it.
+
 ## Steps
 
 1. **Dry run (free)**: prints every episode with its cap, `max_steps` and what
