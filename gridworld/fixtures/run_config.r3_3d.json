@@ -10,7 +10,8 @@
     "action_space": "egocentric",
     "querying": "step_by_step",
     "progress_stall_k": 30,
-    "prompt_cache": true
+    "prompt_cache": true,
+    "death_portal_recovers": false
   },
   "render": {
     "backend": "mujoco3d",

@@ -64,10 +64,14 @@ CURRENT_AGENT_LINE = "You are at {position} facing {facing}."
 CURRENT_AGENT_POSITION_LINE = "You are at {position}."
 CURRENT_INVENTORY_LINE = "Your inventory: {inventory}."
 MOVES_REMAINING_LINE = "Moves remaining: {n}."
+# Until 2026-12-03 this read "If you make no progress and there is no state change in
+# the environment for that many steps, ...". That was false: rotating tiles, phased
+# floor, timers and freezing change the state without resetting the count (the
+# stall watchdog's progress signature leaves them out, interface/progress_watchdog.py).
 STALL_REMAINING_LINE = (
     "Moves remaining until stall: {n}. "
-    "If you make no progress and there is no state change in the environment "
-    "for that many steps, the episode will be terminated due to a stall."
+    "If you make no progress for that many steps, "
+    "the episode will be terminated due to a stall."
 )
 CURRENT_KEYS_USED_UP_LINE = "Keys used up: {keys}."
 CURRENT_MAP_CONTENTS_HEADER = "Map contents as of this step (keys on the ground, doors, switches, gates, death portals, frozen tiles, rotating tiles, teleporters):"

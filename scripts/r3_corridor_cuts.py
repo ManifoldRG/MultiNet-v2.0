@@ -107,6 +107,9 @@ DECISION = {  # optimal-step marker of each maze's decision point
 
 
 def main():
+    from scripts import r3_mazes
+
+    r3_mazes.ensure()  # the mazes are generated from the ogbench submodule, not tracked
     out = {}
     for factor, dec in DECISION.items():
         src = VAR / f"25x25_dense_kr_sg_kb_{factor}_0_noswitch.json"

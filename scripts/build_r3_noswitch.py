@@ -1,6 +1,6 @@
 """Build the R3 "no opening switch" variants (probe, 2026-11-25).
 
-Each R3 maze (gridworld/fixtures/manifest.r3.json) opens the same way:
+Each R3 maze as run (gridworld/fixtures/manifest.r3_as_run.json) opens the same way:
 switch s0 at (2,1) controls gate g0 at (6,1), with rotating tiles at
 (3-5,1) between them. The variant deletes s0 and g0 and changes nothing
 else (rotating tiles, keys, doors, other switches and gates, rules, goal and
@@ -26,7 +26,7 @@ from gridworld.baselines import plan_bfs_path  # noqa: E402
 from gridworld.task_spec import TaskSpecification  # noqa: E402
 from gridworld.task_validator import compute_difficulty  # noqa: E402
 
-SRC_MANIFEST = REPO / "gridworld/fixtures/manifest.r3.json"
+SRC_MANIFEST = REPO / "gridworld/fixtures/manifest.r3_as_run.json"
 OUT_DIR = REPO / "gridworld/fixtures/r3_noswitch"
 OUT_MANIFEST = REPO / "gridworld/fixtures/manifest.r3_noswitch.json"
 SUFFIX = "_noswitch"
@@ -67,6 +67,9 @@ def milestones(spec: TaskSpecification) -> dict:
 
 
 def main() -> int:
+    from scripts import r3_mazes
+
+    r3_mazes.ensure()  # the mazes are generated from the ogbench submodule, not tracked
     man = json.loads(SRC_MANIFEST.read_text())
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     tasks, report = [], []
@@ -91,7 +94,7 @@ def main() -> int:
                        "events_var": mv["events"]})
     OUT_MANIFEST.write_text(json.dumps({
         "description": "R3 M11-M14 with the opening switch s0 and gate g0 removed (probe, 2026-11-25). "
-                       "Built by scripts/build_r3_noswitch.py from manifest.r3.json; nothing else changed.",
+                       "Built by scripts/build_r3_noswitch.py from manifest.r3_as_run.json; nothing else changed.",
         "tasks": tasks}, indent=2) + "\n")
     (OUT_DIR / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     for r in report:
