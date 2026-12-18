@@ -667,3 +667,52 @@ def test_stage_cap_cannot_release_inflight_money(tmp_path, scored):
     store.set_total_cap(12)
     store.set_total_cap(10)
     assert store.budget_report()["budget"]["total_cap_usd"] == 10
+
+
+def test_reprepare_refuses_to_drop_inflight_work(tmp_path, scored):
+    job, _ = prepare(tmp_path, scored, {"fable": fable(tasks=TASKS[:1], spend_cap_usd=10)}, total_cap=10)
+    unit = job.assign("w", CAPS)["unit"]
+    original = job.load_plan()
+    summary = job.artifacts_root / "tasks" / "_suite.json"
+    original_summary = summary.read_bytes()
+    job.heartbeat("w", unit["unit_id"], spend_usd=6, reserve_usd=2, attempt=tok(unit))
+    with pytest.raises(RuntimeError, match="cannot replace the unit set"):
+        dist.prepare_job(run_config_path=tmp_path / "rc.json", manifest_path=MANIFEST,
+                         seeds=[0], conditions=None, artifacts_root=job.artifacts_root,
+                         run_set_id="r", difficulty_max_static_score=DMAX * 2,
+                         total_cap_usd=10, require_prescored=True, check_agents=True)
+    old = job.heartbeat("w", unit["unit_id"], spend_usd=6, reserve_usd=2, attempt=tok(unit))
+    assert job.load_plan() == original and not old.get("stop")
+    assert summary.read_bytes() == original_summary
+    assert job.heartbeat("w", "unknown", attempt=tok(unit))["stop"]
+    before = job.budget_report()["budget"]
+    new = job.assign("w2", CAPS)["unit"]
+    assert (before["reported_spend_usd"], before["committed_usd"], bool(new)) == (6, 10, False), old
+
+
+def test_missing_budget_state_cannot_restart_paid_work(tmp_path, scored):
+    models = {"fable": fable(tasks=TASKS[:1])}
+    job, _ = prepare(tmp_path, scored, models, total_cap=10)
+    job.assign("w", CAPS)
+    dist.state_path(job.artifacts_root).unlink()
+    with pytest.raises(RuntimeError, match="Missing budget state"):
+        job.load_state()
+    with pytest.raises(RuntimeError, match="Missing budget state"):
+        prepare(tmp_path, scored, models, total_cap=10)
+    assert not dist.state_path(job.artifacts_root).exists()
+
+
+def test_prepare_keeps_a_heartbeat_that_arrives_while_scoring(tmp_path, scored, monkeypatch):
+    models = {"fable": fable(tasks=TASKS[:1])}
+    store, _ = prepare(tmp_path, scored, models, total_cap=10)
+    unit = store.assign("w", CAPS)["unit"]
+    score = pipeline._score_suite
+
+    def score_with_heartbeat(*args, **kwargs):
+        result = score(*args, **kwargs)
+        store.heartbeat("w", unit["unit_id"], spend_usd=1, attempt=tok(unit))
+        return result
+
+    monkeypatch.setattr(pipeline, "_score_suite", score_with_heartbeat)
+    prepare(tmp_path, scored, models, total_cap=10)
+    assert units(store)[0]["spend_usd"] == 1

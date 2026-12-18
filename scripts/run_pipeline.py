@@ -457,6 +457,10 @@ def score_tasks(
     return static_by_task
 
 
+def _observed_max(static_by_task: dict[str, dict[str, Any]]) -> float:
+    return max((float(s.get("static_score", 0.0)) for s in static_by_task.values()), default=0.0)
+
+
 def _score_suite(
     rows: list[dict[str, Any]],
     manifest_path: Path,
@@ -464,10 +468,11 @@ def _score_suite(
     config: ScorerConfig,
     force: bool,
     difficulty_max_static_score: Optional[float] = None,
+    *,
+    write_summary: bool = True,
 ) -> tuple[dict[str, dict[str, Any]], float]:
     static_by_task = score_tasks(rows, manifest_path, artifacts_root, config, force=force)
-    scores = [float(s.get("static_score", 0.0)) for s in static_by_task.values()]
-    observed_max = max(scores) if scores else 0.0
+    observed_max = _observed_max(static_by_task)
     difficulty_max = (
         float(difficulty_max_static_score)
         if difficulty_max_static_score is not None
@@ -485,16 +490,23 @@ def _score_suite(
             "difficulty_max_static_score must be at least the largest selected task "
             f"static score ({observed_max})."
         )
+    if write_summary:
+        _write_suite_summary(artifacts_root, static_by_task, difficulty_max)
+    return static_by_task, difficulty_max
+
+
+def _write_suite_summary(
+    artifacts_root: Path, static_by_task: dict[str, dict[str, Any]], difficulty_max: float,
+) -> None:
     suite_path = artifacts_root / "tasks" / "_suite.json"
     _write_json_atomic(
         suite_path,
         {
             "difficulty_max_static_score": difficulty_max,
-            "observed_max_static_score": observed_max,
+            "observed_max_static_score": _observed_max(static_by_task),
             "tasks": {t: s.get("static_score") for t, s in static_by_task.items()},
         },
     )
-    return static_by_task, difficulty_max
 
 
 # --------------------------------------------------------------------------- #

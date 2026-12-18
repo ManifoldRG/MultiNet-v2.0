@@ -365,14 +365,13 @@ def _check_cap_change(state: dict[str, Any], cap: float) -> None:
 def _keep_state_for_budget(existing_state: dict[str, Any], fresh_state: dict[str, Any]) -> dict[str, Any]:
     """Same budgeted job prepared again: every known unit keeps its state (a died
     or in-flight unit is paid work and is never handed out again by a prepare);
-    only units new to the plan are added, pending. The total cap comes from this
+    a changed set of units needs a new artifacts root. The total cap comes from this
     prepare; the assign deadline stays the first one (the VMs' run-duration floor
     did not move, so a later prepare must not push the last start out)."""
+    if existing_state.get("budget") is None or existing_state["units"].keys() != fresh_state["units"].keys():
+        raise RuntimeError("Budgeted prepare cannot replace the unit set. Use a new artifacts root.")
     _check_cap_change(existing_state, fresh_state["budget"]["total_cap_usd"])
     merged = dict(existing_state)
-    merged["units"] = {
-        uid: existing_state["units"].get(uid, fresh_unit) for uid, fresh_unit in fresh_state["units"].items()
-    }
     budget = dict(existing_state["budget"])
     budget["total_cap_usd"] = fresh_state["budget"]["total_cap_usd"]
     if budget.get("assign_deadline") is None:
@@ -436,18 +435,6 @@ def prepare_job(
     budgeted = total_cap_usd is not None
     if budgeted:
         _check_budget_models(run_config, float(total_cap_usd))
-    existing_state_path = state_path(artifacts_root)
-    existing_state: Optional[dict[str, Any]] = None
-    if existing_state_path.exists():
-        try:
-            existing_state = _read_json(existing_state_path)
-        except (json.JSONDecodeError, OSError):
-            if budgeted:
-                raise RuntimeError(f"{existing_state_path} is unreadable; refusing to start a budgeted job "
-                                   "over it (it may record paid units).")
-            existing_state = None
-    if existing_state is not None and existing_state.get("budget") is not None and not budgeted:
-        raise RuntimeError(f"{existing_state_path} belongs to a budgeted job; prepare it with --total-cap-usd.")
     render = render_settings_for(run_config, conditions, prompt_variant)
     pipeline.check_run_config_expectations(run_config, manifest_path, conditions)
     catalog = pipeline.load_manifest(manifest_path)
@@ -507,6 +494,7 @@ def prepare_job(
         config,
         force,
         difficulty_max_static_score=difficulty_max_static_score,
+        write_summary=False,
     )
 
     if job_id is None:
@@ -660,36 +648,34 @@ def prepare_job(
             "halted": None,
             "events": [{"at": _iso(), "event": "prepared", "total_cap_usd": float(total_cap_usd)}],
         }
-        if existing_state is not None and existing_state.get("job_id") != job_id:
-            raise RuntimeError(
-                f"{existing_state_path} holds another job ({existing_state.get('job_id')}, not {job_id}): a "
-                "budgeted prepare never replaces a job's state, which records what was paid. Use a new "
-                "artifacts root (RUN_ID) for a changed run config."
-            )
-        _write_json_atomic(plan_path(artifacts_root), plan)
-        _write_json_atomic(
-            existing_state_path,
-            state if existing_state is None else _keep_state_for_budget(existing_state, state),
-        )
+
+    # Scoring can be slow. Read the latest state only once the plan is ready,
+    # under the same lock that protects assignment, heartbeats and uploads.
+    store = CoordinatorStore(artifacts_root)
+    with store._guard():
+        path = state_path(artifacts_root)
+        existing = None
+        if path.exists():
+            try:
+                existing = _read_json(path)
+            except (json.JSONDecodeError, OSError) as exc:
+                if budgeted or (plan_path(artifacts_root).exists() and store.load_plan().get("budget")):
+                    raise RuntimeError(f"{path} is unreadable. Refusing to reset paid work.") from exc
+        elif plan_path(artifacts_root).exists() and store.load_plan().get("budget"):
+            raise RuntimeError(f"Missing budget state at {path}. Restore it before preparing again.")
+        if existing is not None:
+            if budgeted:
+                if existing.get("job_id") != job_id:
+                    raise RuntimeError("A budgeted prepare never replaces a job's state. Use a new artifacts root.")
+                state = _keep_state_for_budget(existing, state)
+            elif existing.get("budget") is not None:
+                raise RuntimeError(f"{path} belongs to a budgeted job. Prepare it with --total-cap-usd.")
+            elif existing.get("job_id") == job_id:
+                state = _reset_state_for_rerun(existing, state)
         _uploads_root(artifacts_root).mkdir(parents=True, exist_ok=True)
-        return plan
-    _write_json_atomic(plan_path(artifacts_root), plan)
-    # Preserve progress on re-run: only (re)initialise the all-pending state when
-    # there is no (readable) state yet, or the plan changed (different job_id).
-    # Overwriting an existing same-job state would revert verified units to
-    # "pending" and re-run (re-pay for) work that already completed. A corrupt/
-    # unreadable state is treated as absent so prepare still self-heals.
-    if existing_state is None or existing_state.get("job_id") != job_id:
-        _write_json_atomic(existing_state_path, state)
-    else:
-        # Same job re-prepared (e.g. next-batch re-running a batch on a reused
-        # fleet): keep completed units so paid work isn't re-run, but reset every
-        # non-terminal unit to fresh pending. Without this, a prior run that
-        # failed all units at the attempt cap (e.g. the since-fixed vLLM GPU-OOM)
-        # leaves them failed-at-cap forever, so the coordinator dispatches nothing
-        # and every worker idles.
-        _write_json_atomic(existing_state_path, _reset_state_for_rerun(existing_state, state))
-    _uploads_root(artifacts_root).mkdir(parents=True, exist_ok=True)
+        pipeline._write_suite_summary(artifacts_root, static_by_task, difficulty_max)
+        _write_json_atomic(plan_path(artifacts_root), plan)
+        _write_json_atomic(path, state)
     return plan
 
 
@@ -750,6 +736,8 @@ class CoordinatorStore:
         if path.exists():
             return _read_json(path)
         plan = self.load_plan()
+        if plan.get("budget"):
+            raise RuntimeError(f"Missing budget state at {path}. Refusing to reset paid work.")
         state = {
             "schema_version": "0.1.0",
             "job_id": plan["job_id"],
@@ -919,6 +907,8 @@ class CoordinatorStore:
             state = self.load_state()
             budget = state.get("budget")
             response: dict[str, Any] = {"ok": True}
+            if budget is not None and unit_id is not None and unit_id not in state["units"]:
+                return {"ok": False, "stop": True, "reason": f"Unknown unit {unit_id}"}
             worker = state["workers"].setdefault(worker_id, {"worker_id": worker_id})
             worker["heartbeat_at"] = _now()
             worker["status"] = "running" if unit_id else "idle"
