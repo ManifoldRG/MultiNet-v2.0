@@ -1463,16 +1463,21 @@ class CoordinatorStore:
     def partial_path(self, unit_id: str) -> Path:
         return _distributed_root(self.artifacts_root) / PARTIAL_DIR / f"{unit_id}.checkpoint.json"
 
-    def partial(self, worker_id: str, unit_id: str, body: bytes) -> dict[str, Any]:
+    def partial(self, worker_id: str, unit_id: str, body: bytes, attempt: Optional[str] = None) -> dict[str, Any]:
         """Keep the latest checkpoint a worker shipped for a unit it is running."""
         if not re.fullmatch(r"[A-Za-z0-9_.-]+", unit_id):
             raise ValueError(f"bad unit id {unit_id!r}")
         json.loads(body)  # a torn or foreign payload never replaces a good checkpoint
-        path = self.partial_path(unit_id)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + f".{worker_id}.tmp")
-        tmp.write_bytes(body)
-        os.replace(tmp, path)
+        with self._guard():
+            state = self.load_state()
+            unit = state["units"].get(unit_id)
+            if unit is None or (state.get("budget") is not None and not self._holds(unit, worker_id, attempt)):
+                raise ValueError(f"Checkpoint refused for {unit_id}: this attempt is no longer active.")
+            path = self.partial_path(unit_id)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_bytes(body)
+            os.replace(tmp, path)
         return {"ok": True, "bytes": len(body)}
 
     def recover(self, unit_id: str, checkpoint: Optional[Path] = None) -> dict[str, Any]:
@@ -1634,8 +1639,11 @@ class CoordinatorClient:
         )
         return self._open_json(req)
 
-    def partial(self, worker_id: str, unit_id: str, body: bytes) -> dict[str, Any]:
-        query = urllib.parse.urlencode({"worker_id": worker_id, "unit_id": unit_id})
+    def partial(self, worker_id: str, unit_id: str, body: bytes, attempt: Optional[str] = None) -> dict[str, Any]:
+        params = {"worker_id": worker_id, "unit_id": unit_id}
+        if attempt is not None:
+            params["attempt"] = attempt
+        query = urllib.parse.urlencode(params)
         req = urllib.request.Request(
             f"{self.base_url}/partial?{query}", data=body, headers={"Content-Type": "application/json"}, method="POST"
         )
@@ -1712,7 +1720,8 @@ def make_coordinator_server(
                     params = urllib.parse.parse_qs(parsed.query)
                     body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                     self._send_json(200, store.partial((params.get("worker_id") or [""])[0],
-                                                       (params.get("unit_id") or [""])[0], body))
+                                                       (params.get("unit_id") or [""])[0], body,
+                                                       (params.get("attempt") or [None])[0]))
                     return
 
                 payload = self._read_json_body()
@@ -2119,14 +2128,17 @@ def _safe_heartbeat(
             client.heartbeat(worker_id, unit_id, progress)
         else:
             spend, inflight = gate.snapshot()
-            client.heartbeat(worker_id, unit_id, progress, spend_usd=spend, reserve_usd=inflight, attempt=gate.attempt)
+            answer = client.heartbeat(worker_id, unit_id, progress, spend_usd=spend,
+                                      reserve_usd=inflight, attempt=gate.attempt)
+            return not answer.get("stop")
         return True
     except Exception as exc:
         logger.warning("Heartbeat failed for unit %s (will retry next interval): %s", unit_id, exc)
         return False
 
 
-def _ship_checkpoint(client: Any, worker_id: str, unit_id: str, checkpoint: Path, shipped: list[int]) -> None:
+def _ship_checkpoint(client: Any, worker_id: str, unit_id: str, checkpoint: Path, shipped: list[int],
+                     attempt: Optional[str] = None) -> None:
     """Send the unit's checkpoint to the coordinator when it changed since the
     last send. Best effort: the copy on this worker's disk stays the full one."""
     send = getattr(client, "partial", None)
@@ -2134,7 +2146,10 @@ def _ship_checkpoint(client: Any, worker_id: str, unit_id: str, checkpoint: Path
         stamp = checkpoint.stat().st_mtime_ns
         if send is None or stamp == shipped[0]:
             return
-        send(worker_id, unit_id, checkpoint.read_bytes())
+        if attempt is None:
+            send(worker_id, unit_id, checkpoint.read_bytes())
+        else:
+            send(worker_id, unit_id, checkpoint.read_bytes(), attempt=attempt)
         shipped[0] = stamp
     except FileNotFoundError:
         return
@@ -2176,12 +2191,16 @@ def _process_assigned_unit(
 
     def heartbeat_loop() -> None:
         while not stop_heartbeat.wait(heartbeat_interval_seconds):
-            _safe_heartbeat(client, worker_id, unit_id, progress.count, gate)
-            _ship_checkpoint(client, worker_id, unit_id, checkpoint, shipped)
+            if _safe_heartbeat(client, worker_id, unit_id, progress.count, gate):
+                _ship_checkpoint(client, worker_id, unit_id, checkpoint, shipped,
+                                 attempt=gate.attempt if gate else None)
 
     hb = threading.Thread(target=heartbeat_loop, daemon=True)
     try:
-        client.heartbeat(worker_id, unit_id)
+        if gate is None:
+            client.heartbeat(worker_id, unit_id)
+        else:
+            _safe_heartbeat(client, worker_id, unit_id, progress.count, gate)
         hb.start()
         if gate is None:
             run_assigned_unit(

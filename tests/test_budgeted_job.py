@@ -471,6 +471,11 @@ def test_http_heartbeat_upload_and_budget(tmp_path, scored, monkeypatch):
         assert unit["budget"]["cap_usd"] == 3.5 and unit["force_rerun"] is False
         answer = client.heartbeat(wid, unit["unit_id"], 1, spend_usd=1.0, reserve_usd=1.08, attempt=tok(unit))
         assert answer["paused"] is False and "stop" not in answer
+        assert client.partial(wid, unit["unit_id"], b'{"current":true}', attempt=tok(unit))["ok"]
+        with pytest.raises(RuntimeError, match="Checkpoint refused"):
+            client.partial(wid, unit["unit_id"], b'{"current":false}', attempt="stale")
+        saved = dist.CoordinatorStore(tmp_path / "coord").partial_path(unit["unit_id"])
+        assert json.loads(saved.read_text()) == {"current": True}
         report = client.budget()
         assert report["units"][0]["spend_usd"] == 1.0 and report["budget"]["committed_usd"] == 3.5
         assert client.status()["budget"]["total_cap_usd"] == 100
@@ -716,3 +721,22 @@ def test_prepare_keeps_a_heartbeat_that_arrives_while_scoring(tmp_path, scored, 
     monkeypatch.setattr(pipeline, "_score_suite", score_with_heartbeat)
     prepare(tmp_path, scored, models, total_cap=10)
     assert units(store)[0]["spend_usd"] == 1
+
+
+def test_stopped_attempt_cannot_replace_checkpoint(tmp_path, scored):
+    job, _ = prepare(tmp_path, scored, {"fable": fable(tasks=TASKS[:1], spend_cap_usd=10)}, total_cap=10)
+    job.set_total_cap(20)  # Both the stale attempt and its replacement can fit.
+    old = job.assign("old", CAPS)["unit"]
+    uid = old["unit_id"]
+    _go_stale(job)
+    job.requeue(uid)
+    job.set_paused(False)
+    new = job.assign("new", CAPS)["unit"]
+    assert new["unit_id"] == uid and tok(new) != tok(old)
+    path = job.partial_path(uid)
+    job.partial("new", uid, b'{"attempt":"new"}', attempt=tok(new))
+    assert job.heartbeat("old", uid, attempt=tok(old))["stop"]
+    for worker, token in [("old", tok(old)), ("new", tok(old)), ("new", None)]:
+        with pytest.raises(ValueError, match="Checkpoint refused"):
+            job.partial(worker, uid, b'{"attempt":"old"}', attempt=token)
+    assert json.loads(path.read_text())["attempt"] == "new"
