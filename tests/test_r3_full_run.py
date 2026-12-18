@@ -564,6 +564,10 @@ def test_real_mode_gates_stop_the_launch_before_any_vm(tmp_path, scored, registr
     prepare = next(c for c in calls if "REQUIRE_BUDGET=" in c)
     assert "TOTAL_CAP_USD='6.0'" in prepare and "REQUIRE_BUDGET='1'" in prepare
     assert json.loads((tmp_path / "ok" / "ledger.json").read_text())["stages"]["r3full-g-nl"]["status"] == "launched"
+    published = tmp_path / "ok" / "runs" / "r3full-g-nl"
+    saved_config = Path(json.loads((published / "stage.json").read_text())["run_config_path"])
+    assert saved_config == published / "run_config.json"
+    assert json.loads(saved_config.read_text())["models"]["astra63"]["tasks"] == [SMALL]
     assert SECRET not in ok.stdout + ok.stderr + "\n".join(calls)
 
     empty_index = tmp_path / "empty.index"  # git sees every tracked file as a staged deletion: a dirty tree
@@ -667,3 +671,26 @@ def test_cap_update_holds_the_larger_amount_during_ssh(tmp_path, monkeypatch, ta
         assert full.main(args) == 0
     assert seen == [max(10, target)]
     assert full.stage_held_usd(full.load_ledger(ledger)["stages"]["demo"]) == expected
+
+
+def test_rejected_launch_cannot_replace_reserved_inputs(tmp_path, scored, registry):
+    reg_path = tmp_path / "models.json"
+    reg_path.write_text(json.dumps(registry))
+    ledger = tmp_path / "ledger.json"
+    run = tmp_path / "r3full-demo-nl"
+    args = ["plan", "--stage", "demo", "--view", "nl", "--total-cap-usd", "100",
+            "--prescored", str(scored), "--prescored-sha", "HEAD", "--difficulty-max", str(DMAX),
+            "--registry", str(reg_path), "--out", str(tmp_path), "--ledger", str(ledger),
+            "--strict", "--models", "astra63", "--mazes"]
+    assert full.main(args + [SMALL]) == 0
+    original = (run / "run_config.json").read_bytes()
+    stage = (run / "stage.json").read_bytes()
+    (run / "run_config.json").write_text("{}")
+    with pytest.raises(SystemExit, match="config changed"):
+        full.main(["ledger", "launching", "--stage-json", str(run / "stage.json"), "--ledger", str(ledger)])
+    (run / "run_config.json").write_bytes(original)
+    assert full.main(["ledger", "launching", "--stage-json", str(run / "stage.json"),
+                      "--ledger", str(ledger)]) == 0
+    assert full.main(args + [SMALL2]) != 0
+    assert (run / "run_config.json").read_bytes() == original
+    assert (run / "stage.json").read_bytes() == stage

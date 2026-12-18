@@ -322,7 +322,7 @@ def plan_stage(
     }
 
     plan["unit_ids"] = {}
-    if out_dir is not None:
+    if out_dir is not None and prior is None:
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         config_path = out_dir / "run_config.json"
@@ -433,6 +433,7 @@ def _cmd_plan(a: argparse.Namespace) -> int:
     plans, total_worst, n = [], 0.0, 0
     for view in views:
         out_dir = Path(a.out) / run_id_for(a.stage, view) if a.out else None
+        prior = ledger["stages"].get(run_id_for(a.stage, view))
         plan = plan_stage(stage=a.stage, view=view, total_cap_usd=a.total_cap_usd, prescored=a.prescored,
                           difficulty_max=a.difficulty_max, models=a.models, mazes=a.mazes, concurrency=concurrency,
                           relaunch=[k for k in a.relaunch if k.startswith(f"{view}:")], stage_cap_usd=a.stage_cap_usd,
@@ -445,7 +446,8 @@ def _cmd_plan(a: argparse.Namespace) -> int:
             if len(views) > 1:  # a later view of the same dry run sees this one holding its cap
                 ledger["stages"][plan["run_id"]] = {"status": "planned", "episodes": [e["key"] for e in plan["episodes"]],
                                                    "stage_cap_usd": plan["stage_cap_usd"]}
-        if out_dir is not None:
+        if out_dir is not None and prior is None:
+            out_dir.mkdir(parents=True, exist_ok=True)
             (out_dir / "stage.json").write_text(json.dumps({k: v for k, v in plan.items() if k != "config"}, indent=2) + "\n")
     print(f"== {n} episode(s) in {len(plans)} stage(s); worst case ${total_worst:,.0f}; "
           f"run total cap ${a.total_cap_usd:,.2f}")
@@ -488,6 +490,10 @@ def _ledger_action(a: argparse.Namespace, path: Path) -> int:
                 raise SystemExit(f"{plan['run_id']} is not launchable: {plan['problems']}")
             if existing is not None:
                 raise SystemExit(f"{plan['run_id']} is already in the ledger ({existing['status']}).")
+            config = json.loads((stage_file.parent / "run_config.json").read_text(encoding="utf-8"))
+            digest = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
+            if digest != plan["config_sha256"]:
+                raise SystemExit("The run config changed after planning. Refusing to reserve it.")
             # The plan was checked against the ledger as it was when planned; another
             # launch may have reserved since. Check again against the ledger as it is.
             held = sum(stage_held_usd(s) for s in ledger["stages"].values())

@@ -112,8 +112,11 @@ cmd_launch() {
   floor="$(parse_duration_seconds "$MAX_RUN_DURATION")" || exit 1
   (( window < floor )) || die "R3_ASSIGN_WINDOW ($R3_ASSIGN_WINDOW) must be shorter than MAX_RUN_DURATION ($MAX_RUN_DURATION)"
 
-  local out="$RUNS_DIR" strict=(--strict)
-  if [[ "$DRY" == "1" ]]; then out="$(mktemp -d)"; strict=(); fi
+  # Keep each invocation's inputs private through reservation and VM startup.
+  PLAN_TMP="$(mktemp -d)"
+  trap 'rm -rf -- "$PLAN_TMP"' EXIT
+  local out="$PLAN_TMP" strict=(--strict)
+  if [[ "$DRY" == "1" ]]; then strict=(); fi
   # Plan: free and local. Builds the stage's run config, checks agents, static scores
   # and the ledger, and runs the coordinator's prepare here against the prescored bundles.
   "$PY" -m scripts.r3_full_run plan --stage "$stage" --view "$view" \
@@ -136,6 +139,7 @@ cmd_launch() {
     stage_json="$out/$run_id/stage.json"
     if [[ "$DRY" == "1" ]]; then
       echo "-- gcloud commands of stage $run_id (none is executed) --"
+      [[ -f "$stage_json" ]] || { echo "   (stage already reserved: no commands)"; continue; }
       if ! "$PY" -c 'import json,sys; sys.exit(1 if json.load(open(sys.argv[1]))["problems"] else 0)' "$stage_json"; then
         echo "   (stage has problems above: a real launch would stop before creating any VM)"
       fi
@@ -147,6 +151,17 @@ cmd_launch() {
         || die "an API key the stage needs is not set; nothing was created"
       "$PY" -m scripts.r3_full_run ledger launching --stage-json "$stage_json" --ledger "$R3_LEDGER" \
         || die "could not reserve $run_id in the ledger"
+      mkdir -p "$RUNS_DIR/$run_id"
+      cp "$out/$run_id/run_config.json" "$RUNS_DIR/$run_id/"
+      "$PY" - "$stage_json" "$RUNS_DIR/$run_id" <<'PY'
+import json, sys
+from pathlib import Path
+
+plan = json.loads(Path(sys.argv[1]).read_text())
+dest = Path(sys.argv[2])
+plan["run_config_path"] = str(dest / "run_config.json")
+(dest / "stage.json").write_text(json.dumps(plan, indent=2) + "\n")
+PY
     fi
     # Not `( ... ) || die`: that would switch errexit off inside the subshell, and a
     # gate of launch_distributed's main that only returns nonzero would be walked past.
@@ -180,7 +195,6 @@ cmd_launch() {
     set -e
     [[ $rc -eq 0 ]] || die "launch of $run_id failed (VMs, if created, were STOPPED by launch_distributed). The ledger still holds the stage cap: if the coordinator never started, free it with ./launch_r3_full.sh abandon $run_id"
     if [[ "$DRY" != "1" ]]; then
-      cp "$out/$run_id/run_config.json" "$out/$run_id/stage.json" "$RUNS_DIR/$run_id/" 2>/dev/null || true
       "$PY" -m scripts.r3_full_run ledger launched --stage-json "$stage_json" --ledger "$R3_LEDGER"
       log "stage $run_id launched. Watch: ./launch_r3_full.sh status $run_id   ./launch_r3_full.sh spend $run_id"
     fi
