@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://multinet.ai/"><img src="https://img.shields.io/badge/Website-009688?style=flat-square&logo=googlechrome&logoColor=white" alt="Website"></a>
-  <a href="https://multinet.ai/paper.pdf"><img src="https://img.shields.io/badge/Paper-8B0000?style=flat-square&logo=googledocs&logoColor=white" alt="Paper"></a>
+  <a href="https://arxiv.org/abs/2612.28098"><img src="https://img.shields.io/badge/arXiv-2612.28098-B31B1B?style=flat-square&logo=arxiv&logoColor=white" alt="arXiv"></a>
   <a href="https://github.com/ManifoldRG/MultiNet"><img src="https://img.shields.io/badge/MultiNet%20v1.0-181717?style=flat-square&logo=github&logoColor=white" alt="MultiNet v1.0"></a>
   <a href="https://discord.gg/Rk4gAq5aYr"><img src="https://img.shields.io/badge/Contribute-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Contribute"></a>
 </p>
@@ -50,7 +50,7 @@
 
 ## 📢 News
 
-- 🌐 2026-12: MultiNet v2.0 First Multi-domain Projections - We project 15 mazes into five domains (natural language, ASCII, JSON, 2D top-down and 3D first-person) and evaluate Claude Opus 5.5, GPT-6 Astra and Kimi K3 on every maze in every domain. The models solve 98% of episodes in text, but only 59% in images. Read our paper [here](https://multinet.ai/paper.pdf).
+- 🌐 2026-12: MultiNet v2.0 First Multi-domain Projections - We project 15 mazes into five domains (natural language, ASCII, JSON, 2D top-down and 3D first-person) and evaluate Claude Opus 5.5, GPT-6 Astra and Kimi K3 on every maze in every domain. The models solve 98% of episodes in text, but only 59% in images. Read our paper [here](https://arxiv.org/abs/2612.28098).
 - 🔬 2026-10: MultiNet v2.0 Early Preview Addendum - We evaluate GPT-6 Astra and Claude Opus 5.5 on the same 50 2D mazes. Astra solves 11 and Opus 5.5 solves 7, including 14x14 mazes of 77 to 89 actions, and neither solves any of the 35 mazes with a switch. Read our technical report [here](https://www.fig.inc/blog/multinet-v2-preview-astra-opus/).
 - 🏆 2026-09: Paper accepted at NeurIPS 2026! Our early preview of the MultiNet v2.0 benchmark has been accepted at the VLM4RWD Workshop at NeurIPS 2026! Read our paper [here](https://arxiv.org/abs/2611.33162).
 - 🌀 2026-08-26: MultiNet v2.0 Early Preview - We evaluate 3 frontier VLMs on 50 2D mazes to understand how, where, and why they break in an environment that requires exploration, planning, long-horizon action taking, and causal reasoning. Read our technical report [here](https://www.fig.inc/blog/multinet-v2-preview/).
@@ -90,7 +90,7 @@ We evaluated **Claude Opus 5.5**, **GPT-6 Astra** and **Kimi K3** zero-shot on a
   <img src="assets/multi_domain_3d_same_score.png" alt="3D first-person domain: solves, action efficiency, stall-limit robustness and output tokens for each model" width="100%">
 </p>
 
-Play the same maze in all five domains [on our website](https://multinet.ai/#play-the-maze), and read the [paper](https://multinet.ai/paper.pdf) for the full analysis.
+Play the same maze in all five domains [on our website](https://multinet.ai/#play-the-maze), and read the [paper](https://arxiv.org/abs/2612.28098) for the full analysis.
 
 ## 🚀 Quickstart
 
