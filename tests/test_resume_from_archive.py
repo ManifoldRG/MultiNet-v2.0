@@ -332,7 +332,9 @@ def _resume(archive: Path, out_dir: Path):
     repo = Path(__file__).resolve().parents[1]
     return subprocess.run(
         [sys.executable, str(repo / "scripts" / "resume_from_archive.py"), "--archive-dir", str(archive),
-         "--repo-root", str(repo), "--out-dir", str(out_dir), "--mode", "replay-verify"],
+         "--repo-root", str(repo), "--out-dir", str(out_dir), "--mode", "replay-verify",
+         # the stub archive ran on the default stuck rule and does not name it
+         "--stuck-rule", "portal-recovers"],
         capture_output=True, text=True, timeout=300,
     )
 

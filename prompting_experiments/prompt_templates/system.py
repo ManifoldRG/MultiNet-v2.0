@@ -15,7 +15,7 @@ MECHANISM_RULES = (
     "  - Doors: face a locked door with the matching key in inventory and TOGGLE to open it, then\n"
     "    MOVE_FORWARD through the open door. MOVE_FORWARD alone does not open a locked door.\n"
     "  - Switches: TOGGLE while standing on them. "
-    "    Toggling a linked switch flips each controlled gate from its current state (closes if open, opens if close) "
+    "    Toggling a linked switch flips each controlled gate from its current state (closes if open, opens if closed).\n"
     "  - Gates: CLOSED gates block movement; OPEN gates do not. TOGGLE linked switches to control them.\n"
     "  - Death portals: stepping on one returns you to the start and resets your progress.\n"
     "  - Frozen tiles: stepping on one freezes you. While frozen, actions do nothing until the freeze ends.\n"

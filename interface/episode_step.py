@@ -77,6 +77,9 @@ class EpisodeStepper:
         self.backend = runner.backend
         self.task_spec = runner.task_spec
         self.config = runner.config
+        from gridworld.backends import apply_stuck_rule
+
+        apply_stuck_rule(self.backend, getattr(self.config, "death_portal_recovers", None))
         self.prompt = runner.prompt
         self.querying = runner.querying
         self._finished = False
@@ -412,6 +415,18 @@ class EpisodeStepper:
                 self._finished = True
                 return None
 
+            budget = getattr(self.config, "probe_step_budget", None)
+            if budget is not None and state.step_count >= budget:
+                self.end_reason = "probe_budget"
+                self._finished = True
+                return None
+
+            stop_doors = getattr(self.config, "probe_stop_on_doors", None)
+            if stop_doors and set(stop_doors) & set(getattr(state, "open_doors", None) or ()):
+                self.end_reason = "probe_decision"
+                self._finished = True
+                return None
+
         self.end_reason = "max_steps"
         self._finished = True
         return None
@@ -499,6 +514,8 @@ class EpisodeStepper:
             query_record["stop_reason"] = reply.stop_reason
         if reply.token_truncated:
             query_record["token_truncated"] = reply.token_truncated
+        if getattr(reply, "meta", None):
+            query_record["api_meta"] = reply.meta
         self.transcript.append(query_record)
         # check if we got any valid actions;
         # if not, we'll count it as a parse failure and give feedback,

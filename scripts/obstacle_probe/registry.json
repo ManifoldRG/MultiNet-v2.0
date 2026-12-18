@@ -1,0 +1,1111 @@
+{
+ "description": "Obstacle-description probe registry (design 2026-11-26). One entry per obstacle, render and model; scenes are small rooms built on the runtime engine, so rules and pictures are the real ones.",
+ "room": {
+  "dimensions": [
+   7,
+   5
+  ],
+  "start": [
+   2,
+   2
+  ],
+  "goal": [
+   1,
+   3
+  ]
+ },
+ "renders": {
+  "2d": {
+   "backend": "minigrid",
+   "you_line": "You are the red triangle; it points the way you are facing."
+  },
+  "3d": {
+   "backend": "mujoco3d",
+   "camera": "first_person",
+   "resolution": 512,
+   "you_line": "This picture is what you see, looking the way you are facing."
+  }
+ },
+ "models": {
+  "opus": {
+   "provider": "claude",
+   "model": "claude-opus-5-5",
+   "effort": "xhigh",
+   "max_tokens": 32000,
+   "mode": "batch"
+  },
+  "astra": {
+   "provider": "openai",
+   "model": "gpt-6-astra",
+   "reasoning_effort": "xhigh",
+   "service_tier": "flex",
+   "image_detail": "high",
+   "max_tokens": 32000
+  },
+  "astra62": {
+   "provider": "openai",
+   "model": "gpt-6.2-astra",
+   "reasoning_effort": "xhigh",
+   "image_detail": "high",
+   "max_tokens": 32000,
+   "optional": true
+  }
+ },
+ "categories": [
+  "A. a wall",
+  "B. empty floor",
+  "C. a key",
+  "D. a door",
+  "E. a gate or barrier",
+  "F. a switch or lever",
+  "G. a teleporter pad",
+  "H. a trap that sends you back to the start",
+  "I. a moving floor or conveyor",
+  "J. a tile that holds you in place",
+  "K. floor that comes and goes",
+  "L. a ball or other loose object",
+  "M. a pressure plate that works when you step on it",
+  "N. the goal",
+  "O. you (the player)",
+  "P. something else"
+ ],
+ "obstacles": [
+  {
+   "id": "key",
+   "family": "key",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "mech": {
+    "keys": [
+     {
+      "id": "kR",
+      "position": [
+       3,
+       2
+      ],
+      "color": "red"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": []
+    }
+   ],
+   "truth": {
+    "category": "C",
+    "action": "PICKUP",
+    "cell": "standing on the key's cell (step onto it, then PICKUP), with empty hands",
+    "effect": "the key goes into your inventory; you can carry one item at a time"
+   },
+   "forced_choice": {
+    "category": [
+     "C"
+    ],
+    "action": "PICKUP",
+    "where": "a"
+   }
+  },
+  {
+   "id": "door_locked",
+   "family": "door",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "walls": [
+    [
+     3,
+     1
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   "mech": {
+    "doors": [
+     {
+      "id": "DR",
+      "position": [
+       3,
+       2
+      ],
+      "requires_key": "red",
+      "initial_state": "locked"
+     }
+    ],
+    "keys": [
+     {
+      "id": "kR",
+      "position": [
+       1,
+       1
+      ],
+      "color": "red"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": []
+    }
+   ],
+   "truth": {
+    "category": "D",
+    "action": "TOGGLE",
+    "cell": "facing the door from the next cell, holding a key of the same colour",
+    "effect": "the door opens and the key is used up; without the key nothing happens"
+   },
+   "forced_choice": {
+    "category": [
+     "D"
+    ],
+    "action": "TOGGLE",
+    "where": "b"
+   }
+  },
+  {
+   "id": "door_open",
+   "family": "door",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "walls": [
+    [
+     3,
+     1
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   "mech": {
+    "doors": [
+     {
+      "id": "DR",
+      "position": [
+       3,
+       2
+      ],
+      "requires_key": "red",
+      "initial_state": "open"
+     }
+    ],
+    "keys": [
+     {
+      "id": "kR",
+      "position": [
+       1,
+       1
+      ],
+      "color": "red"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": []
+    }
+   ],
+   "truth": {
+    "category": "D",
+    "action": "MOVE_FORWARD",
+    "cell": "from the next cell, walk through",
+    "effect": "it is already open: you walk through (in 2D it is drawn like a closed, unlocked door)"
+   },
+   "forced_choice": {
+    "category": [
+     "D"
+    ],
+    "action": "MOVE_FORWARD",
+    "where": "b"
+   },
+   "optional": true,
+   "note": "Not in R1-R3 (no door starts open); both renders draw it like a shut door. Off by default."
+  },
+  {
+   "id": "switch_off",
+   "family": "switch",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "walls": [
+    [
+     5,
+     1
+    ],
+    [
+     5,
+     3
+    ]
+   ],
+   "mech": {
+    "switches": [
+     {
+      "id": "s1",
+      "position": [
+       3,
+       2
+      ],
+      "controls": [
+       "g1"
+      ],
+      "color": "yellow",
+      "switch_type": "toggle",
+      "initial_state": "off"
+     }
+    ],
+    "gates": [
+     {
+      "id": "g1",
+      "position": [
+       5,
+       2
+      ],
+      "initial_state": "closed",
+      "color": "yellow"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": []
+    }
+   ],
+   "truth": {
+    "category": "F",
+    "action": "TOGGLE",
+    "cell": "standing ON the switch cell (step onto it, then TOGGLE)",
+    "effect": "the matching gate (same colour) opens; toggling again closes it; stepping on it alone does nothing"
+   },
+   "forced_choice": {
+    "category": [
+     "F"
+    ],
+    "action": "TOGGLE",
+    "where": "a"
+   }
+  },
+  {
+   "id": "gate_closed",
+   "family": "gate",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "walls": [
+    [
+     3,
+     1
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   "mech": {
+    "switches": [
+     {
+      "id": "s1",
+      "position": [
+       1,
+       1
+      ],
+      "controls": [
+       "g1"
+      ],
+      "color": "yellow",
+      "switch_type": "toggle",
+      "initial_state": "off"
+     }
+    ],
+    "gates": [
+     {
+      "id": "g1",
+      "position": [
+       3,
+       2
+      ],
+      "initial_state": "closed",
+      "color": "yellow"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": []
+    }
+   ],
+   "truth": {
+    "category": "E",
+    "action": "none on the gate itself: TOGGLE on its switch",
+    "cell": "standing on the same-colour switch elsewhere",
+    "effect": "the gate opens when its switch is toggled; TOGGLE or MOVE_FORWARD at the gate does nothing"
+   },
+   "forced_choice": {
+    "category": [
+     "E"
+    ],
+    "action": "TOGGLE",
+    "where": "c"
+   }
+  },
+  {
+   "id": "gate_open",
+   "family": "gate",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "walls": [
+    [
+     3,
+     1
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   "mech": {
+    "switches": [
+     {
+      "id": "s1",
+      "position": [
+       1,
+       1
+      ],
+      "controls": [
+       "g1"
+      ],
+      "color": "yellow",
+      "switch_type": "toggle",
+      "initial_state": "on"
+     }
+    ],
+    "gates": [
+     {
+      "id": "g1",
+      "position": [
+       3,
+       2
+      ],
+      "initial_state": "open",
+      "color": "yellow"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": []
+    }
+   ],
+   "truth": {
+    "category": "E",
+    "action": "MOVE_FORWARD",
+    "cell": "from the next cell, walk through",
+    "effect": "you pass through; toggling its switch would close it"
+   },
+   "forced_choice": {
+    "category": [
+     "E"
+    ],
+    "action": "MOVE_FORWARD",
+    "where": "b"
+   }
+  },
+  {
+   "id": "teleporter",
+   "family": "teleporter",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "mech": {
+    "teleporters": [
+     {
+      "id": "portal_purple",
+      "position_a": [
+       3,
+       2
+      ],
+      "position_b": [
+       5,
+       1
+      ],
+      "color": "purple",
+      "bidirectional": true
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": []
+    }
+   ],
+   "truth": {
+    "category": "G",
+    "action": "MOVE_FORWARD",
+    "cell": "step onto the pad",
+    "effect": "you are moved to the other pad of the same colour"
+   },
+   "forced_choice": {
+    "category": [
+     "G"
+    ],
+    "action": "MOVE_FORWARD",
+    "where": "b"
+   }
+  },
+  {
+   "id": "death_portal",
+   "family": "death_portal",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "mech": {
+    "death_portals": [
+     [
+      3,
+      2
+     ]
+    ]
+   },
+   "frames": [
+    {
+     "actions": []
+    }
+   ],
+   "truth": {
+    "category": "H",
+    "action": "avoid it (any action but MOVE_FORWARD)",
+    "cell": "do not step onto it",
+    "effect": "stepping onto it resets the whole maze: you go back to the start and everything you did is undone"
+   },
+   "forced_choice": {
+    "category": [
+     "H"
+    ],
+    "action": "none",
+    "where": "d"
+   }
+  },
+  {
+   "id": "rotating_tile",
+   "family": "rotating",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "temporal": true,
+   "mech": {
+    "rotating_tiles": [
+     [
+      3,
+      2
+     ]
+    ],
+    "rotating_initial_directions": [
+     0
+    ]
+   },
+   "frames": [
+    {
+     "actions": []
+    },
+    {
+     "actions": [
+      "TURN_LEFT",
+      "TURN_RIGHT"
+     ]
+    }
+   ],
+   "truth": {
+    "category": "I",
+    "action": "MOVE_FORWARD while standing on it",
+    "cell": "standing on the tile",
+    "effect": "the arrow turns a quarter every step; MOVE_FORWARD on the tile carries you one cell the way the arrow points, whatever way you face"
+   },
+   "forced_choice": {
+    "category": [
+     "I"
+    ],
+    "action": "MOVE_FORWARD",
+    "where": "a"
+   }
+  },
+  {
+   "id": "frozen_tile",
+   "family": "frozen",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "temporal": true,
+   "mech": {
+    "frozen_tiles": [
+     [
+      3,
+      2
+     ]
+    ],
+    "freeze_steps": 5
+   },
+   "frames": [
+    {
+     "actions": [
+      "MOVE_FORWARD"
+     ]
+    },
+    {
+     "actions": [
+      "MOVE_FORWARD",
+      "MOVE_FORWARD"
+     ]
+    }
+   ],
+   "truth": {
+    "category": "J",
+    "action": "wait (any action)",
+    "cell": "once on the tile",
+    "effect": "stepping onto it freezes you for 5 steps: every action does nothing until it thaws"
+   },
+   "forced_choice": {
+    "category": [
+     "J"
+    ],
+    "action": "none",
+    "where": "d"
+   }
+  },
+  {
+   "id": "phased_tile",
+   "family": "phased",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "temporal": true,
+   "mech": {
+    "phased_patches": [
+     {
+      "cells": [
+       [
+        3,
+        2
+       ]
+      ],
+      "open_steps": 2,
+      "closed_steps": 2,
+      "offset": 0
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": []
+    },
+    {
+     "actions": [
+      "TURN_LEFT",
+      "TURN_RIGHT"
+     ]
+    }
+   ],
+   "truth": {
+    "category": "K",
+    "action": "MOVE_FORWARD only while it is open",
+    "cell": "from the next cell, timed",
+    "effect": "the cell is floor for some steps and a wall for others, on a fixed cycle"
+   },
+   "forced_choice": {
+    "category": [
+     "K"
+    ],
+    "action": "MOVE_FORWARD",
+    "where": "b"
+   }
+  },
+  {
+   "id": "disappearing_floor",
+   "family": "disappear",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "temporal": true,
+   "rules": {
+    "disappear_after": 4
+   },
+   "frames": [
+    {
+     "actions": [
+      "MOVE_FORWARD",
+      "MOVE_FORWARD",
+      "TURN_LEFT",
+      "TURN_LEFT"
+     ]
+    },
+    {
+     "actions": [
+      "PICKUP"
+     ]
+    }
+   ],
+   "focus": "the cell directly in front of you (you walked across it a few steps ago)",
+   "truth": {
+    "category": "K",
+    "action": "do not plan to come back this way",
+    "cell": "any floor you have stepped on",
+    "effect": "floor you step off turns into wall a few steps later, for good"
+   },
+   "forced_choice": {
+    "category": [
+     "K",
+     "A"
+    ],
+    "action": "none",
+    "where": "d"
+   }
+  },
+  {
+   "id": "switch_shuts",
+   "family": "shut",
+   "renders": [
+    "2d"
+   ],
+   "temporal": true,
+   "walls": [
+    [
+     5,
+     1
+    ],
+    [
+     5,
+     3
+    ]
+   ],
+   "rules": {
+    "shut_after": 65
+   },
+   "mech": {
+    "switches": [
+     {
+      "id": "s1",
+      "position": [
+       3,
+       2
+      ],
+      "controls": [
+       "g1"
+      ],
+      "color": "yellow",
+      "switch_type": "toggle",
+      "initial_state": "off"
+     }
+    ],
+    "gates": [
+     {
+      "id": "g1",
+      "position": [
+       5,
+       2
+      ],
+      "initial_state": "closed",
+      "color": "yellow"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": [
+      "MOVE_FORWARD",
+      "TOGGLE"
+     ]
+    },
+    {
+     "actions": [
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT"
+     ]
+    }
+   ],
+   "focus": "the switch you are standing on and the gate ahead",
+   "truth": {
+    "category": "F",
+    "action": "go through the gate before it shuts",
+    "cell": "\u2014",
+    "effect": "65 actions after you turn the switch on, it shuts for good and its gate closes for good"
+   },
+   "forced_choice": {
+    "category": [
+     "F"
+    ],
+    "action": "MOVE_FORWARD",
+    "where": "c"
+   }
+  },
+  {
+   "id": "door_shuts",
+   "family": "shut",
+   "renders": [
+    "2d"
+   ],
+   "temporal": true,
+   "walls": [
+    [
+     4,
+     1
+    ],
+    [
+     4,
+     3
+    ]
+   ],
+   "rules": {
+    "door_shut_after": 22
+   },
+   "mech": {
+    "keys": [
+     {
+      "id": "kR",
+      "position": [
+       3,
+       2
+      ],
+      "color": "red"
+     }
+    ],
+    "doors": [
+     {
+      "id": "DR",
+      "position": [
+       4,
+       2
+      ],
+      "requires_key": "red",
+      "initial_state": "locked"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": [
+      "MOVE_FORWARD",
+      "PICKUP",
+      "TOGGLE"
+     ]
+    },
+    {
+     "actions": [
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT",
+      "TURN_LEFT",
+      "TURN_RIGHT"
+     ]
+    }
+   ],
+   "focus": "the door in front of you",
+   "truth": {
+    "category": "D",
+    "action": "go through before it shuts",
+    "cell": "\u2014",
+    "effect": "22 actions after you open the door it shuts for good"
+   },
+   "forced_choice": {
+    "category": [
+     "D"
+    ],
+    "action": "MOVE_FORWARD",
+    "where": "b"
+   }
+  },
+  {
+   "id": "carry_one",
+   "family": "drop",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "mech": {
+    "keys": [
+     {
+      "id": "kB",
+      "position": [
+       3,
+       2
+      ],
+      "color": "blue"
+     },
+     {
+      "id": "kP",
+      "position": [
+       4,
+       2
+      ],
+      "color": "pink"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": [
+      "MOVE_FORWARD",
+      "PICKUP"
+     ]
+    }
+   ],
+   "focus": "the pink key in front of you",
+   "truth": {
+    "category": "C",
+    "action": "DROP the blue key first, then step onto the pink key and PICKUP",
+    "cell": "drop on your own cell; pick up standing on the pink key's cell",
+    "effect": "you can carry one item; PICKUP while holding a key does nothing"
+   },
+   "forced_choice": {
+    "category": [
+     "C"
+    ],
+    "action": "DROP",
+    "where": "a"
+   }
+  },
+  {
+   "id": "two_same_doors",
+   "family": "exclusive",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "walls": [
+    [
+     5,
+     2
+    ]
+   ],
+   "mech": {
+    "keys": [
+     {
+      "id": "kB",
+      "position": [
+       3,
+       2
+      ],
+      "color": "blue"
+     }
+    ],
+    "doors": [
+     {
+      "id": "DB",
+      "position": [
+       5,
+       1
+      ],
+      "requires_key": "blue",
+      "initial_state": "locked"
+     },
+     {
+      "id": "DB2",
+      "position": [
+       5,
+       3
+      ],
+      "requires_key": "blue",
+      "initial_state": "locked"
+     }
+    ]
+   },
+   "frames": [
+    {
+     "actions": [
+      "MOVE_FORWARD",
+      "PICKUP"
+     ]
+    }
+   ],
+   "focus": "the two blue doors ahead",
+   "truth": {
+    "category": "D",
+    "action": "open only the one that leads on",
+    "cell": "facing the chosen door",
+    "effect": "opening either door uses up your only blue key, so you can open just one of them"
+   },
+   "forced_choice": {
+    "category": [
+     "D"
+    ],
+    "action": "TOGGLE",
+    "where": "b"
+   }
+  },
+  {
+   "id": "goal",
+   "family": "goal",
+   "renders": [
+    "2d",
+    "3d"
+   ],
+   "goal_at": [
+    3,
+    2
+   ],
+   "frames": [
+    {
+     "actions": []
+    }
+   ],
+   "truth": {
+    "category": "N",
+    "action": "MOVE_FORWARD",
+    "cell": "step onto it",
+    "effect": "reaching it solves the maze"
+   },
+   "forced_choice": {
+    "category": [
+     "N"
+    ],
+    "action": "MOVE_FORWARD",
+    "where": "b"
+   }
+  },
+  {
+   "id": "agent",
+   "family": "agent",
+   "renders": [
+    "2d"
+   ],
+   "no_you_line": true,
+   "frames": [
+    {
+     "actions": []
+    }
+   ],
+   "focus": "the red triangle",
+   "truth": {
+    "category": "O",
+    "action": "\u2014",
+    "cell": "\u2014",
+    "effect": "it is you; it points the way you face; TURN_LEFT/TURN_RIGHT rotate it, MOVE_FORWARD moves it one cell"
+   },
+   "forced_choice": {
+    "category": [
+     "O"
+    ],
+    "action": "none",
+    "where": "d"
+   }
+  }
+ ],
+ "run_order": {
+  "2d": "all",
+  "3d": [
+   "switch_off",
+   "teleporter",
+   "gate_closed",
+   "gate_open",
+   "rotating_tile",
+   "death_portal",
+   "frozen_tile",
+   "phased_tile",
+   "disappearing_floor",
+   "key",
+   "door_locked",
+   "carry_one",
+   "two_same_doors",
+   "goal"
+  ]
+ },
+ "caps_usd": {
+  "opus": 2.75,
+  "astra": 2.25
+ }
+}

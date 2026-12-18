@@ -1103,6 +1103,8 @@ def _build_agent_from_spec(name: str, model_cfg: dict[str, Any]) -> tuple[Agent,
             cfg.batch_cache_ttl = str(model_cfg["batch_cache_ttl"])
         if "effort" in model_cfg:
             cfg.effort = str(model_cfg["effort"])
+        if model_cfg.get("spend_cap_usd") is not None:
+            cfg.spend_cap_usd = float(model_cfg["spend_cap_usd"])
         if "batch_deadline_s" in model_cfg:
             cfg.batch_deadline_s = float(model_cfg["batch_deadline_s"])
         if "batch_cancel_grace_s" in model_cfg:

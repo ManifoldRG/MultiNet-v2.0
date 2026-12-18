@@ -1,0 +1,14 @@
+{
+  "description": "R3 exclusive-key late-start variant (probe, 2026-11-26). Built by scripts/build_r3_late_start.py.",
+  "tasks": [
+    {
+      "task_id": "25x25_dense_kr_sg_kb_irreversible_exclusive_key_0_noswitch_late_bluekey",
+      "level": "M12",
+      "factors": [
+        "irreversible_exclusive_key"
+      ],
+      "source": "gridworld/fixtures/r3_noswitch/late/25x25_dense_kr_sg_kb_irreversible_exclusive_key_0_noswitch_late_bluekey.json",
+      "variant_of": "25x25_dense_kr_sg_kb_irreversible_exclusive_key_0_noswitch"
+    }
+  ]
+}

@@ -369,7 +369,15 @@ def shortest_plan(
     return [], None, len(visited)
 
 
-def goal_still_reachable(ctx: TaskPlanningContext, state: PlannerState) -> bool:
+# The stuck rule's default, from r3_mazes 2f12cf9: a reachable death portal counts
+# as recovery. R3 and the R3 probes/frontier smoke ran with False (death portals
+# are walls); their run configs pin that through ExperimentConfig.death_portal_recovers.
+DEATH_PORTAL_RECOVERS_DEFAULT = True
+
+
+def goal_still_reachable(
+    ctx: TaskPlanningContext, state: PlannerState, *, death_portal_recovers: bool = DEATH_PORTAL_RECOVERS_DEFAULT
+) -> bool:
     """Flood-fill from the agent to the goal. A closed door counts as open once a
     key of its colour is held or can be picked up. A key on the floor can be
     picked up with empty hands, or while holding a key when a reachable cell
@@ -377,8 +385,10 @@ def goal_still_reachable(ctx: TaskPlanningContext, state: PlannerState) -> bool:
     or its switch is about to shut (gates then return to their initial state),
     and a portal pad leads to every end of its portal.
 
-    A reachable death portal counts as recovery: dying resets the maze to its
-    start, which is always solvable for these tasks, so the episode is not stuck.
+    With ``death_portal_recovers`` (the default), a reachable death portal counts
+    as recovery: dying resets the maze to its start, which is always solvable for
+    these tasks, so the episode is not stuck. With False (the R3 rule, used by R3,
+    its probes and the frontier smoke), death portals count as walls.
     """
     key_cells = {(x, y): ctx.keys_by_id[key_id]["color"] for key_id, x, y in state.key_positions}
     usable = {
@@ -399,7 +409,7 @@ def goal_still_reachable(ctx: TaskPlanningContext, state: PlannerState) -> bool:
         if pos in ctx.walls or pos in state.sealed or pos in ctx.hazards or pos in ctx.solid_blocks:
             return False
         if pos in ctx.kill_cells:
-            return True
+            return death_portal_recovers
         door = ctx.doors_by_pos.get(pos)
         if door and door["id"] not in state.open_doors:
             return door["id"] not in state.shut_doors and door["color"] in colors
@@ -413,7 +423,7 @@ def goal_still_reachable(ctx: TaskPlanningContext, state: PlannerState) -> bool:
         seen = {state.agent_pos}
         while queue:
             x, y = queue.popleft()
-            if (x, y) == ctx.goal or (x, y) in ctx.kill_cells:
+            if (x, y) == ctx.goal or (death_portal_recovers and (x, y) in ctx.kill_cells):
                 return True
             nxt = [(x + dx, y + dy) for dx, dy in DIRECTION_VECTORS]
             if (x, y) in ctx.portal_at:

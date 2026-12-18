@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import copy
 import logging
 from pathlib import Path
@@ -107,6 +109,20 @@ def _replace_current_question(prompt_text: str, question: str) -> str:
     return f"{before}{question}{after}"
 
 
+_NOTES_RE = re.compile(r"NOTES:\s*(.*?)(?=\n\s*FINAL_OUTPUT\s*:|\Z)", re.DOTALL)
+
+
+def last_model_notes(transcript: List[dict], max_chars: int = 800) -> str | None:
+    """The NOTES text of the latest model reply that wrote one (model_notes probe)."""
+    for rec in reversed(transcript):
+        if rec.get("kind") != "query":
+            continue
+        match = _NOTES_RE.search(rec.get("assistant_reply") or "")
+        if match and match.group(1).strip():
+            return " ".join(match.group(1).split())[:max_chars]
+    return None
+
+
 def _append_after_current_question(prompt_text: str, instruction: str) -> str:
     questions = (
         querying_templates.FULL_TRAJECTORY_QUESTION,
@@ -193,6 +209,14 @@ class ExperimentRunner:
         stall_remaining: int | None = None,
     ) -> tuple[str, dict]:
         system_prompt = self.prompt.build_system_prompt()
+        extra = [self.config.system_note] if self.config.system_note else []
+        if self.config.model_notes:
+            extra.append(user_templates.MODEL_NOTES_INSTRUCTION)
+        if extra:
+            text = "\n".join(extra)
+            if "{maze_text}" in system_prompt:
+                text = text.replace("{", "{{").replace("}", "}}")
+            system_prompt = "\n".join([system_prompt, text])
         # If the system prompt includes the `{maze_text}` placeholder, format
         # it with the rendered maze. Otherwise, for text observations append
         # the `INITIAL_MAZE_SECTION` so the maze is present in system-level
@@ -357,10 +381,15 @@ class ExperimentRunner:
                 f"{before}{last_feedback}\n\n{match}{after}"
                 if match else f"{prompt_text}\n\n{last_feedback}"
             )
-        prompt_text = _append_after_current_question(
-            prompt_text,
-            self.querying.final_output_instruction(),
-        )
+        instruction = self.querying.final_output_instruction()
+        if self.config.model_notes:
+            notes = last_model_notes(transcript) or user_templates.MODEL_NOTES_NONE
+            question = prompt_question or user_templates.NEXT_ACTION_QUESTION
+            before, match, after = prompt_text.rpartition(question)
+            shown = user_templates.MODEL_NOTES_SHOWN.format(notes=notes)
+            prompt_text = f"{before}{shown}\n\n{match}{after}" if match else f"{prompt_text}\n\n{shown}"
+            instruction = instruction.replace("FINAL_OUTPUT: <action>", "NOTES: <your notes>\nFINAL_OUTPUT: <action>")
+        prompt_text = _append_after_current_question(prompt_text, instruction)
         sections = [prompt_text]
         querying_suffix = self.querying.user_prompt_suffix()
         if querying_suffix:
@@ -378,6 +407,7 @@ class ExperimentRunner:
             self.config.max_history_tokens,
             n=n,
             cache_breakpoints=cache_breakpoints,
+            feedback=self.config.image_history_feedback,
         )
         images = current_image_blocks(obs, self.last_rgb)
         # text_only full history: the history steps as their own blocks, then the

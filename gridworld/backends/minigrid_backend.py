@@ -37,6 +37,8 @@ class MiniGridBackend(AbstractGridBackend):
         self.env: Optional[CustomMiniGridEnv] = None
         self._last_obs = None
         self.drop_available = True
+        # Stuck rule for the env; None keeps the runtime default (see apply_stuck_rule).
+        self.death_portal_recovers: Optional[bool] = None
 
     def configure(self, task_spec: TaskSpecification) -> None:
         """
@@ -86,6 +88,8 @@ class MiniGridBackend(AbstractGridBackend):
         # We must NOT call reset() again here or it will wipe out all objects!
         self.env = self.parser.parse(self.task_spec, seed=seed)
         self.env.drop_available = self.drop_available
+        if self.death_portal_recovers is not None:
+            self.env.death_portal_recovers = self.death_portal_recovers
 
         # Generate observation (env is already reset and populated by parser)
         obs = self.env.gen_obs()

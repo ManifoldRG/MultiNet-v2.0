@@ -30,7 +30,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Dict, List, Mapping, Optional, Tuple
 
-from interface.agents.http_retry import call_with_retry
+from interface.agents.http_retry import call_with_retry, may_have_billed
 from interface.agents.reply import Reply, detect_token_truncated
 from interface.telemetry import normalize_token_usage
 
@@ -44,11 +44,14 @@ _MAX_BREAKPOINTS = 4
 _CACHE_WRITE_MULTIPLIER = 1.25
 
 # USD per 1M tokens: (input, cached input, output). Source:
-# https://developers.openai.com/api/docs/pricing (fetched 2026-09-12). Flex and
-# Batch share one rate; "default" is the standard tier. Long-context (>272K
-# input) surcharges never apply to this benchmark's ~1K-token prompts.
+# https://developers.openai.com/api/docs/pricing (fetched 2026-09-12; Astra rows
+# re-read 2026-11-28). Flex and Batch share one rate; "default" is the standard
+# tier. Requests over LONG_CONTEXT_INPUT_TOKENS input tokens bill at the
+# OPENAI_LONG_CONTEXT_PRICES rates instead (full-history 3D episodes reach them).
 OPENAI_PRICES: Dict[str, Dict[str, Tuple[float, float, float]]] = {
     "gpt-6-astra": {"default": (10.00, 1.00, 50.00), "flex": (5.00, 0.50, 25.00)},
+    # GPT-6.2 Astra has no Flex tier (pricing page, 2026-11-28).
+    "gpt-6.2-astra": {"default": (8.00, 0.40, 40.00)},
     # gpt-6-sol / gpt-6-luna: same pricing page, fetched 2026-09-26.
     "gpt-6-sol": {"default": (2.00, 0.20, 10.00), "flex": (1.00, 0.10, 5.00)},
     "gpt-6-luna": {"default": (0.10, 0.01, 0.50), "flex": (0.05, 0.005, 0.25)},
@@ -56,6 +59,15 @@ OPENAI_PRICES: Dict[str, Dict[str, Tuple[float, float, float]]] = {
     "gpt-5.6-terra": {"default": (2.00, 0.20, 12.00), "flex": (1.00, 0.10, 6.00)},
     "gpt-5.6-luna": {"default": (0.20, 0.02, 1.20), "flex": (0.10, 0.01, 0.60)},
 }
+
+# "Long context: >272K input tokens": input and cached input x2, output x1.5.
+LONG_CONTEXT_INPUT_TOKENS = 272_000
+OPENAI_LONG_CONTEXT_PRICES: Dict[str, Dict[str, Tuple[float, float, float]]] = {
+    "gpt-6-astra": {"default": (20.00, 2.00, 75.00), "flex": (10.00, 1.00, 37.50)},
+    "gpt-6.2-astra": {"default": (16.00, 0.80, 60.00)},
+}
+# Models whose pricing page lists no Flex tier: service_tier="flex" fails closed.
+NO_FLEX = frozenset({"gpt-6.2-astra"})
 
 _RATE_LIMIT_HEADERS = (
     "x-ratelimit-limit-requests",
@@ -74,12 +86,25 @@ def price_for(model: str, service_tier: Optional[str]) -> Tuple[float, float, fl
         raise ValueError(f"No OpenAI price on record for model {model!r}") from None
 
 
-def usage_cost_usd(usage: Optional[Mapping[str, int]], prices: Tuple[float, float, float]) -> float:
-    """Price one normalized usage dict, including cache reads and writes."""
+def long_context_price_for(model: str, service_tier: Optional[str]) -> Optional[Tuple[float, float, float]]:
+    """Per-1M-token long-context rates, or None when the model has none on record."""
+    tier = "flex" if service_tier == "flex" else "default"
+    return OPENAI_LONG_CONTEXT_PRICES.get(model, {}).get(tier)
+
+
+def usage_cost_usd(
+    usage: Optional[Mapping[str, int]],
+    prices: Tuple[float, float, float],
+    long_prices: Optional[Tuple[float, float, float]] = None,
+) -> float:
+    """Price one normalized usage dict, including cache reads and writes. With
+    ``long_prices``, a request over LONG_CONTEXT_INPUT_TOKENS uses those rates."""
     if not usage:
         return 0.0
-    p_in, p_cached, p_out = prices
     total_in = int(usage.get("input_tokens", 0))
+    if long_prices is not None and total_in > LONG_CONTEXT_INPUT_TOKENS:
+        prices = long_prices
+    p_in, p_cached, p_out = prices
     cached = min(int(usage.get("cached_input_tokens", 0)), total_in)
     written = min(
         int(usage.get("cache_creation_input_tokens", 0)),
@@ -260,12 +285,16 @@ def _reply_from_completion(payload: Dict[str, object], *, max_tokens: int) -> Re
         logger.warning("%s: model refused: %s", _AGENT_NAME, str(message["refusal"])[:200])
     usage = _usage_from_payload(payload.get("usage"))
     stop_reason = choice.get("finish_reason")
+    # The served tier and model snapshot: a flex request served at another tier
+    # bills at that tier's price, so record what the response says.
+    meta = {k: payload[k] for k in ("model", "service_tier") if payload.get(k) is not None}
     return Reply(
         text=text,
         usage=usage,
         thinking=None,
         stop_reason=stop_reason,
         token_truncated=detect_token_truncated(stop_reason, usage, max_tokens),
+        meta=meta or None,
     )
 
 
@@ -296,6 +325,7 @@ class OpenAIAgent:
     last_usage: Optional[Dict[str, int]] = field(default=None, init=False)
     last_thinking: Optional[str] = field(default=None, init=False)
     last_rate_limits: Dict[str, str] = field(default_factory=dict, init=False)
+    _last_input_tokens: int = field(default=0, init=False)
 
     def __post_init__(self) -> None:
         key = (self.api_key or os.environ.get("OPENAI_API_KEY") or "").strip()
@@ -307,14 +337,29 @@ class OpenAIAgent:
         if self.config.reasoning_effort == "none":
             # Astra 400s on "none"; the whole R1 comparison is thinking-on anyway.
             raise ValueError("reasoning_effort='none' is rejected by gpt-6-astra; pick low..max.")
+        if self.config.service_tier == "flex" and self.config.model in NO_FLEX:
+            raise ValueError(f"{self.config.model} has no Flex tier; leave service_tier unset (Standard).")
         # Fail closed at construction: a spend cap we cannot price is no cap at all.
         self._prices = (
             price_for(self.config.model, self.config.service_tier)
             if self.config.spend_cap_usd is not None
             else None
         )
+        self._long_prices = long_context_price_for(self.config.model, self.config.service_tier)
 
-    def _post(self, body: Dict[str, object]) -> Tuple[Dict[str, object], Dict[str, str]]:
+    def worst_next_call_usd(self) -> float:
+        """Most the next request can cost: the estimated prompt all uncached and
+        written to the cache, plus a full max_tokens of output, at long-context
+        rates once the prompt can pass the threshold."""
+        if self._prices is None:
+            return 0.0
+        est_in = int(self._last_input_tokens * 1.1) + 8000
+        p_in, _p_cached, p_out = self._prices
+        if self._long_prices is not None and est_in > LONG_CONTEXT_INPUT_TOKENS:
+            p_in, _p_cached, p_out = self._long_prices
+        return (est_in * p_in * _CACHE_WRITE_MULTIPLIER + self.config.max_tokens * p_out) / 1_000_000
+
+    def _post(self, body: Dict[str, object], on_retry=None) -> Tuple[Dict[str, object], Dict[str, str]]:
         req = urllib.request.Request(
             f"{self.config.base_url.rstrip('/')}/chat/completions",
             data=json.dumps(body).encode("utf-8"),
@@ -346,7 +391,7 @@ class OpenAIAgent:
                 raise
 
         try:
-            return call_with_retry(_do_request, max_attempts=self.config.max_attempts)
+            return call_with_retry(_do_request, max_attempts=self.config.max_attempts, on_retry=on_retry)
         except urllib.error.HTTPError as exc:
             detail = getattr(exc, "detail", "")
             raise RuntimeError(f"OpenAI API HTTP {exc.code}: {detail}") from exc
@@ -359,10 +404,20 @@ class OpenAIAgent:
 
     def generate(self, messages: List[dict]) -> Reply:
         cap = self.config.spend_cap_usd
-        if cap is not None and SPEND.usd >= cap:
+        reserve = self.worst_next_call_usd() if cap is not None else 0.0
+        if cap is not None and SPEND.usd + reserve > cap:
             raise OpenAISpendCapReached(
-                f"OpenAI spend cap ${cap:.2f} reached (running total ${SPEND.usd:.2f}); refusing request."
+                f"OpenAI spend cap ${cap:.2f} reached: running total ${SPEND.usd:.2f} plus the worst case "
+                f"of the next call ${reserve:.2f} would pass it; refusing request."
             )
+        retries: List[str] = []
+
+        def _on_retry(exc: BaseException, attempt: int) -> None:
+            retries.append(type(exc).__name__)
+            # The lost attempt may still be billed: hold a worst-case call for it.
+            if cap is not None and may_have_billed(exc):
+                SPEND.add(reserve)
+
         body = _build_body(
             _to_openai_messages(
                 messages,
@@ -375,12 +430,22 @@ class OpenAIAgent:
             service_tier=self.config.service_tier,
             prompt_cache=self.config.enable_prompt_cache,
         )
-        payload, headers = self._post(body)
+        payload, headers = self._post(body, on_retry=_on_retry)
         if headers:
             self.last_rate_limits = headers
         reply = _reply_from_completion(payload, max_tokens=self.config.max_tokens)
+        meta = dict(reply.meta or {})
+        if retries:
+            meta["http_retries"] = retries
+        if self.config.service_tier and meta.get("service_tier") not in (None, self.config.service_tier):
+            logger.warning(
+                "%s: requested service_tier=%s but the response says %s; spend is priced at the requested tier.",
+                _AGENT_NAME, self.config.service_tier, meta.get("service_tier"),
+            )
+        reply.meta = meta or None
+        self._last_input_tokens = int((reply.usage or {}).get("input_tokens") or 0) or self._last_input_tokens
         if self._prices is not None:
-            SPEND.add(usage_cost_usd(reply.usage, self._prices))
+            SPEND.add(usage_cost_usd(reply.usage, self._prices, self._long_prices))
         return reply
 
     def __call__(self, messages: List[dict]) -> str:

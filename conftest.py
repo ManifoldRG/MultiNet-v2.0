@@ -19,3 +19,14 @@ from gridworld.render3d.gl import default_mujoco_gl  # noqa: E402
 # the test process; on Linux it defaults to OSMesa, which works on CPU-only
 # machines (CI). Export MUJOCO_GL=egl yourself for GPU speed.
 default_mujoco_gl()
+
+# The R3 probe maze files are not tracked here; they are generated from the
+# mazes in the ogbench submodule (scripts/r3_mazes.py). Generate them before
+# collection, because some test modules read them at import. Without the
+# submodule checked out, the tests that need them skip (r3_mazes.require).
+from scripts import r3_mazes  # noqa: E402
+
+try:
+    r3_mazes.ensure()
+except r3_mazes.Unavailable:
+    pass

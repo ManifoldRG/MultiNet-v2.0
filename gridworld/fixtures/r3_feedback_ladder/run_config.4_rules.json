@@ -1,0 +1,41 @@
+{
+  "description": "B3 arm 4_rules: R3 2D cell + {'image_history_feedback': True, 'model_notes': True, 'prompting': 'minimal_interaction_rules_stand'}; base maze; hidden budget 45; shared $14.0 cap across the four arms.",
+  "manifest": "gridworld/fixtures/manifest.r3.json",
+  "experiment_config": {
+    "prompting": "minimal_interaction_rules_stand",
+    "observation": "image_only",
+    "context_window": "full",
+    "chat_history": "stateless",
+    "in_context_learning": "zero_shot",
+    "action_space": "egocentric",
+    "querying": "step_by_step",
+    "progress_stall_k": 30,
+    "prompt_cache": true,
+    "death_portal_recovers": false,
+    "probe_step_budget": 45,
+    "image_history_feedback": true,
+    "model_notes": true
+  },
+  "models": {
+    "gpt6_astra": {
+      "provider": "openai",
+      "model": "gpt-6-astra",
+      "max_tokens": 10000,
+      "reasoning_effort": "xhigh",
+      "service_tier": "flex",
+      "image_detail": "high",
+      "enable_prompt_cache": true,
+      "timeout": 1800,
+      "max_attempts": 30,
+      "spend_cap_usd": 14.0,
+      "group": "openai-api",
+      "worker_count": 1,
+      "worker_role": "worker",
+      "worker_concurrency": 1,
+      "max_in_flight": 1,
+      "tasks": [
+        "25x25_dense_kr_sg_kb_0"
+      ]
+    }
+  }
+}
