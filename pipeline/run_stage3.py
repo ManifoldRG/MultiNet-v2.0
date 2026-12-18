@@ -87,8 +87,8 @@ def run_episode(
     With ``checkpoint_path`` the episode so far is written there before every
     model call (stateless chat only: the checkpoint does not hold a chat), so a
     killed process leaves every reply it paid for on disk; ``recover_episode``
-    turns that file into an episode directory. The checkpoint is removed once
-    ``episode.json`` is written. A checkpoint left by an earlier killed attempt
+    turns that file into an episode directory. Keep the checkpoint if a harness
+    failure interrupted a move. A checkpoint left by an earlier killed attempt
     is kept beside it under a ``.killed-<n>`` name, never overwritten.
     """
     runner = build_episode_runner(task_source, config, seed, max_steps=max_steps, render=render)
@@ -108,7 +108,9 @@ def run_episode(
         on_query = lambda stepper: save_checkpoint(checkpoint_path, stepper)  # noqa: E731
     result = runner.run(agent, verbose=False, maze_path=str(task_source), on_query=on_query)
     episode = _flush(result, out_dir, provenance)
-    if on_query is not None:
+    interrupted_move = (str(episode.get("end_reason")).startswith("harness_error:")
+                        and episode.get("resume_at_query_boundary") is not True)
+    if on_query is not None and not interrupted_move:
         discard_checkpoint(checkpoint_path)
     return episode
 

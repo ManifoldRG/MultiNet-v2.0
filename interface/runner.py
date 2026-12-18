@@ -265,6 +265,7 @@ class ExperimentRunner:
         stepper = EpisodeStepper(self, verbose=verbose, maze_path=maze_path)
         stepper.start()
         agent_error: str | None = None
+        resume_at_query_boundary = False
         while True:
             try:
                 # Stepping the environment, drawing the frame and building the
@@ -274,7 +275,15 @@ class ExperimentRunner:
             except Exception as exc:  # noqa: BLE001 — never lose paid work
                 agent_error = f"harness_error:{type(exc).__name__}: {exc}"[:200]
                 logger.exception("episode aborted by a harness error")
-                stepper.query_count = sum(1 for r in stepper.transcript if r.get("kind") == "query")
+                applied = sum(1 for r in stepper.transcript if r.get("kind") == "query")
+                # next_query reserves an index when it starts building the
+                # next prompt. A failure during a move has no reserved index.
+                resume_at_query_boundary = (
+                    stepper.query_count == applied + 1
+                    and stepper.chat_history == "stateless"
+                    and not stepper.action_queue and not stepper.primitive_buffer
+                )
+                stepper.query_count = applied
                 break
             if messages is None:
                 break
@@ -313,6 +322,8 @@ class ExperimentRunner:
                 stepper.query_count -= 1
                 break
         result = stepper.result()
+        if resume_at_query_boundary:
+            result["resume_at_query_boundary"] = True
         if agent_error is not None:
             result["end_reason"] = agent_error
             result["success"] = False

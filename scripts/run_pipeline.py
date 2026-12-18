@@ -803,10 +803,13 @@ def _run_one_unit(
             if stopped:
                 # Never spent on twice without being asked: the stored episode is
                 # kept and its row is flagged, not counted as a model failure.
+                guidance = "Continue with scripts/resume_from_archive.py or explicitly rerun."
+                if stopped == "harness_error" and episode.get("resume_at_query_boundary") is not True:
+                    guidance = "Recover the last checkpoint if available or explicitly rerun."
                 print(
                     f"NOT re-running {task_id} model {model_name} seed {seed}: its stored episode was stopped "
                     f"by the harness ({stopped}: {str(episode.get('end_reason'))[:120]}). The row is flagged "
-                    "infra_stop; continue it with scripts/resume_from_archive.py or run it again on purpose.",
+                    f"infra_stop. {guidance}",
                     flush=True,
                 )
 

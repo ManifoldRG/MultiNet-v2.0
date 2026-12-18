@@ -152,6 +152,10 @@ place. Check `status RUN_ID` and retry the desired limit to reconcile it.
   stays charged and its artifacts move to `distributed/prior_attempts/`.
 - To continue instead of restarting, pull the episode directory and use
   `scripts/resume_from_archive.py --mode continue --spend-cap-usd ...`.
+  For a harness failure, the archive must record a safe query boundary.
+  The driver checks the replayed state and step count before calling the
+  model again. For older unmarked archives or a failure during a move,
+  recover an earlier checkpoint if available.
 - Rows of stopped episodes carry `infra_stop` in `episode_runs.jsonl`
   (`spend_cap`, `transport_at_cap`, `agent_error`, `harness_error`). Reports
   give `success_rate` without them and `success_rate_all` over every episode,

@@ -100,9 +100,12 @@ def build_checkpoint_payload(episode: dict, *, allow_probe_budget: bool = False)
     query_records = [r for r in transcript if r.get("kind") == "query"]
     step_records = [r for r in transcript if r.get("kind") == "step"]
     end_reason = episode.get("end_reason")
+    harness_stop = str(end_reason).startswith("harness_error:")
+    if harness_stop and episode.get("resume_at_query_boundary") is not True:
+        raise SystemExit("No confirmed query boundary. Recover the last checkpoint if available.")
     # A probe's hidden step budget is an experimenter stop, not a model outcome:
     # it may be extended, but only when asked for explicitly (--extend-probe-budget).
-    if not (is_infra_kill(end_reason) or (allow_probe_budget and end_reason == "probe_budget")):
+    if not (harness_stop or is_infra_kill(end_reason) or (allow_probe_budget and end_reason == "probe_budget")):
         raise SystemExit(
             f"archive end_reason={end_reason!r} is not an infra-kill this driver "
             f"knows how to clear (expected one of {sorted(ARCHIVED_END_REASONS_TO_CLEAR)} "
@@ -554,7 +557,7 @@ def main() -> int:
         return 1
 
     # ---- continue mode ------------------------------------------------------
-    if not final_matches:
+    if not final_matches or stepper.step_index != episode["steps_used"]:
         print("refusing to continue from a divergent replay")
         return 1
 

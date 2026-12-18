@@ -4,6 +4,8 @@ failing environment step and a lost worker VM all leave the replies paid for."""
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import time
 
 import pytest
@@ -11,7 +13,7 @@ import pytest
 from interface.episode_step import EpisodeStepper
 from scripts import distributed_run_pipeline as dist
 from scripts import run_pipeline as pipeline
-from tests.test_budgeted_job import TASKS, fable, prepare, scored, transport, units, work  # noqa: F401
+from tests.test_budgeted_job import REPO, TASKS, fable, prepare, scored, transport, units, work  # noqa: F401
 
 
 def _one_unit(tmp_path, scored, total_cap=None):
@@ -73,6 +75,8 @@ def test_a_failing_environment_step_keeps_the_paid_transcript(tmp_path, scored, 
     dist.run_assigned_unit(payload, artifacts_root=tmp_path / "w")
     episode = json.loads((tmp_path / "w" / unit["run_dir"] / "episode.json").read_text())
     assert episode["end_reason"] == "harness_error:RuntimeError: render failed" and episode["query_count"] == 2
+    assert "resume_at_query_boundary" not in episode
+    assert pipeline.episode_checkpoint_path(tmp_path / "w" / unit["run_dir"]).exists()
     assert len(transport.calls) == 2 and episode["success"] is False
 
 
@@ -140,3 +144,35 @@ def test_a_harness_stop_is_flagged_and_left_out_of_success_rates(tmp_path, score
     capsys.readouterr()
     dist.run_assigned_unit(payload, artifacts_root=tmp_path / "w")
     assert len(transport.calls) == n and "NOT re-running" in capsys.readouterr().out
+
+
+def test_safe_query_boundary_after_prompt_error_can_be_resumed(tmp_path, scored, transport, monkeypatch):
+    from interface.runner import ExperimentRunner
+    from scripts.resume_from_archive import build_checkpoint_payload
+
+    build = ExperimentRunner._build_message
+    job, unit = _one_unit(tmp_path, scored, total_cap=500)
+
+    def prompt(*args, **kwargs):
+        if transport.calls:
+            raise RuntimeError("prompt construction failed")
+        return build(*args, **kwargs)
+
+    monkeypatch.setattr(ExperimentRunner, "_build_message", prompt)
+    work(job, tmp_path, "w", "fable")
+    archive = job.artifacts_root / unit["run_dir"]
+    episode = json.loads((archive / "episode.json").read_text())
+    assert episode["end_reason"].startswith("harness_error:") and episode["steps_used"] == 1
+    assert build_checkpoint_payload(episode)["query_count"] == 1
+    out = tmp_path / "continued"
+    command = [sys.executable, "scripts/resume_from_archive.py", "--repo-root", str(REPO),
+               "--archive-dir", str(archive), "--mode", "continue", "--agent", "scripted:TURN_LEFT",
+               "--max-new-queries", "1", "--stuck-rule", "r3", "--out-dir"]
+    subprocess.run([*command, str(out)], cwd=REPO, check=True, timeout=30)
+    assert json.loads((out / "episode.json").read_text())["query_count"] == 2
+
+    # A matching final position alone cannot prove that every move replayed.
+    episode["steps_used"] += 1
+    (archive / "episode.json").write_text(json.dumps(episode))
+    bad = subprocess.run([*command, str(tmp_path / "unsafe")], cwd=REPO, capture_output=True, text=True, timeout=30)
+    assert bad.returncode == 1 and "refusing to continue" in bad.stdout
